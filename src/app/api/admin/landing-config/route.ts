@@ -1,5 +1,6 @@
 ﻿import { NextRequest, NextResponse } from "next/server";
 import { fetchLandingConfigFromDb, saveLandingConfigToDb } from "@/lib/landing-config";
+import { requireRole } from "@/lib/auth/guard";
 
 export async function GET() {
   try {
@@ -11,6 +12,9 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await requireRole(["ADMIN"]);
+  if (auth.error) return auth.error;
+
   try {
     const body = await req.json();
     const result = await saveLandingConfigToDb(body);

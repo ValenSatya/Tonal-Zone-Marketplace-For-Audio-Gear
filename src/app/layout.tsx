@@ -5,6 +5,7 @@ import { Manrope } from "next/font/google";
 import localFont from "next/font/local";
 import SmoothScroll from "@/components/SmoothScroll";
 import ClientProviders from "@/components/ClientProviders";
+import MidtransSnapScript from "@/components/MidtransSnapScript";
 
 const manrope = Manrope({
   subsets: ["latin"],
@@ -87,6 +88,7 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col" suppressHydrationWarning>
+        <MidtransSnapScript />
         <ClientProviders>
           <SmoothScroll>{children}</SmoothScroll>
         </ClientProviders>

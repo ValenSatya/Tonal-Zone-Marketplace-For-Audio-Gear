@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import Image from "next/image";
 import QRCode from "qrcode";
 import { motion, AnimatePresence } from "framer-motion";
+import { BASELINE_RATES } from "@/lib/currency/engine";
 import {
   Copy,
   Check,
@@ -64,7 +65,7 @@ export default function PaymentInstructionModal({
 
       // Generate real QR Code data
       const orderCode = data.orderId || "TZ-ORD-SAMPLE";
-      const amountStr = data.isDemoRp1 ? "1" : Math.round(data.totalAmount * 15800).toString();
+      const amountStr = data.isDemoRp1 ? "1" : Math.round(data.totalAmount * BASELINE_RATES.IDR).toString();
       
       // Standard real QRIS payload format representation
       const qrisPayload = `00020101021226590014ID.LINKAJA.WWW011893600914382947192802150000000000000010303UMI51440014ID.CO.QRIS.WWW0215ID10200238491020303UMI520458125303360540${amountStr}5802ID5916TONALZONE ESCROW6013JAKARTA PUSAT610510110620707${orderCode}6304`;
@@ -172,7 +173,7 @@ export default function PaymentInstructionModal({
     : "Virtual Account";
 
   const displayPrice = data.isDemoRp1 ? "Rp 1" : formatPrice(data.totalAmount);
-  const rawCopyAmount = data.isDemoRp1 ? "1" : Math.round(data.totalAmount * 15800).toString();
+  const rawCopyAmount = data.isDemoRp1 ? "1" : Math.round(data.totalAmount * BASELINE_RATES.IDR).toString();
 
   return (
     <AnimatePresence>

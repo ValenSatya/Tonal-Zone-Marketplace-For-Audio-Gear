@@ -23,7 +23,15 @@ export async function POST(request: Request) {
     }
 
     const cleanEmail = email.trim().toLowerCase();
-    const userRole: "BUYER" | "SELLER" | "ADMIN" = isSeller ? "SELLER" : "BUYER";
+    const existingUser = await userRepo.findByEmail(cleanEmail);
+    if (existingUser) {
+      return NextResponse.json(
+        { success: false, error: "Email sudah terdaftar. Silakan masuk dengan akun Anda." },
+        { status: 409 }
+      );
+    }
+
+    const userRole: "BUYER" = "BUYER";
     const hashedPassword = hashPassword(password);
 
     const dbUser = await userRepo.upsert({
@@ -39,8 +47,8 @@ export async function POST(request: Request) {
       email: cleanEmail,
       name: dbUser.name || name || cleanEmail.split("@")[0],
       avatar: sanitizeAvatarForCookie(dbUser.avatar),
-      role: dbUser.role || userRole,
-      isSeller: isSeller || false,
+      role: "BUYER" as const,
+      isSeller: false,
       sellerStatus: isSeller ? "PENDING_APPROVAL" : "NONE",
       tuning: tuning || "Reference / Neutral",
       experience: experience || "Intermediate / Audiophile",

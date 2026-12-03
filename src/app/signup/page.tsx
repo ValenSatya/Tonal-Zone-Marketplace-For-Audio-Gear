@@ -17,28 +17,28 @@ const MUSIC_GENRE_CARDS = [
     signature: "Reference / Neutral",
     title: "Classical & Jazz",
     desc: "Suara alami, akurat & instrumen nyata",
-    image: "https://images.unsplash.com/photo-1465847899084-d164df4dedc6?w=600&auto=format&fit=crop&q=80",
+    image: "/hero-blessing-3.jpg",
   },
   {
     id: "edm",
     signature: "V-Shaped Dynamic",
     title: "EDM & Bass",
     desc: "Bass nendang & nada tinggi berkilau",
-    image: "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=600&auto=format&fit=crop&q=80",
+    image: "/hero-banner.jpg",
   },
   {
     id: "rock",
     signature: "Warm & Musical",
     title: "Rock & Metal",
     desc: "Gitar tebal, vokal hangat & bass empuk",
-    image: "https://images.unsplash.com/photo-1464375117522-1311d6a5b81f?w=600&auto=format&fit=crop&q=80",
+    image: "/hero-blessing-3-right.jpg",
   },
   {
     id: "pop",
     signature: "Harman Target 2019",
     title: "Pop & Vokal",
     desc: "Vokal jernih di depan & nada seimbang",
-    image: "https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=600&auto=format&fit=crop&q=80",
+    image: "/model-iem-untuk-hero.webp",
   },
 ];
 
@@ -171,7 +171,12 @@ function SignupContent() {
         } else if (typeof document !== "undefined") {
           const match = document.cookie.match(new RegExp("(^| )tonalzone_session=([^;]+)"));
           if (match) {
-            const u = JSON.parse(decodeURIComponent(match[2]));
+            const rawToken = decodeURIComponent(match[2]);
+            const payloadPart = rawToken.includes(".") ? rawToken.split(".")[0] : rawToken;
+            const decoded = payloadPart.startsWith("{")
+              ? payloadPart
+              : atob(payloadPart.replace(/-/g, "+").replace(/_/g, "/"));
+            const u = JSON.parse(decoded);
             localStorage.setItem("tonalzone_user", JSON.stringify(u));
             if (u.name) setUsername(u.name);
             if (u.avatar && u.avatar !== "/placeholder.svg") setAvatarPreview(u.avatar);
@@ -289,26 +294,9 @@ function SignupContent() {
         router.push(redirectUrl);
       }, 400);
     } catch (err: unknown) {
-      // Fallback local session
-      const userObj = {
-        name: username.trim() || signupEmail.split("@")[0] || "Audiophile Member",
-        email: signupEmail,
-        avatar: avatarPreview,
-        role: "VIP AUDIOPHILE",
-        isSeller: false,
-        tuning: soundSignature,
-        experienceLevel,
-        location,
-        language,
-        gear: "Custom IEM Setup",
-      };
-      localStorage.setItem("tonalzone_user", JSON.stringify(userObj));
-      setSuccessMessage("Pendaftaran berhasil! Mengalihkan...");
-      window.dispatchEvent(new Event("userLoginChange"));
-
-      setTimeout(() => {
-        router.push(redirectUrl);
-      }, 400);
+      const msg = err instanceof Error ? err.message : "Gagal mendaftar. Silakan periksa koneksi dan coba lagi.";
+      setErrorMessage(msg);
+      setIsSubmitting(false);
     }
   };
 

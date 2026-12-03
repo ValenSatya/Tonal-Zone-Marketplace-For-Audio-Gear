@@ -97,10 +97,15 @@ export default function Navbar() {
       }
     };
     checkUser();
-    window.addEventListener("storage", checkUser);
+    const handleAuthStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === "tonalzone_user" || e.key === "tonalzone_logout_timestamp" || e.key === "tonalzone_auth_sync_event") {
+        checkUser();
+      }
+    };
+    window.addEventListener("storage", handleAuthStorage);
     window.addEventListener("userLoginChange", checkUser);
     return () => {
-      window.removeEventListener("storage", checkUser);
+      window.removeEventListener("storage", handleAuthStorage);
       window.removeEventListener("userLoginChange", checkUser);
     };
   }, []);
@@ -193,8 +198,8 @@ export default function Navbar() {
       <header
         className={`fixed top-0 left-0 right-0 z-50 w-full transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] transform-gpu ${
           isScrolled
-            ? "bg-[#090808]/95 backdrop-blur-md border-b border-[#2b2b2b] shadow-lg"
-            : "bg-transparent backdrop-blur-none border-b border-transparent shadow-none"
+            ? "bg-[#090808]/95 backdrop-blur-md shadow-[0_12px_32px_rgba(0,0,0,0.65)]"
+            : "bg-transparent backdrop-blur-none shadow-none"
         } ${isHidden && !isSearchOpen ? "-translate-y-full" : "translate-y-0"}`}
       >
       <div className="flex h-20 items-center justify-between px-5 sm:px-8 lg:px-12 max-w-[1360px] mx-auto">
@@ -301,50 +306,50 @@ export default function Navbar() {
 
             {/* Floating Mega Menu Container */}
             <div className="fixed top-[76px] left-1/2 -translate-x-1/2 w-[94vw] max-w-[1240px] opacity-0 -translate-y-2 pointer-events-none group-hover:opacity-100 group-hover:translate-y-0 group-hover:pointer-events-auto transition-all duration-300 z-50">
-              <div className="bg-[#0b0b0d]/98 backdrop-blur-2xl border border-white/10 rounded-[28px] p-8 lg:p-9 shadow-[0_25px_70px_rgba(0,0,0,0.95)]">
+              <div className="bg-[#121212]/98 backdrop-blur-2xl rounded-[24px] p-8 lg:p-9 shadow-[0_25px_70px_rgba(0,0,0,0.95)]">
                 <div className="grid grid-cols-12 gap-8 items-start">
                   
                   {/* Left Column 1: By Category */}
                   <div className="col-span-12 md:col-span-3">
                     <span className="text-[12px] font-sans font-medium text-[#888888] block mb-4">
-                      By Category
+                      {t("nav.byCategory")}
                     </span>
                     <div className="space-y-3">
                       <Link
                         href="/collection"
                         className="block text-[15px] font-medium text-white hover:text-zinc-300 transition-colors"
                       >
-                        In-Ear Monitors (IEM)
+                        {t("nav.inEarMonitors")}
                       </Link>
                       <Link
                         href="/collection?category=WIRELESS"
                         className="block text-[15px] font-medium text-white hover:text-zinc-300 transition-colors"
                       >
-                        Wireless &amp; TWS
+                        {t("nav.catWireless")}
                       </Link>
                       <Link
                         href="/collection?category=DAC"
                         className="block text-[15px] font-medium text-white hover:text-zinc-300 transition-colors"
                       >
-                        DAC &amp; Headphone Amp
+                        {t("nav.catDacAmp")}
                       </Link>
                       <Link
                         href="/collection?category=DAP"
                         className="block text-[15px] font-medium text-white hover:text-zinc-300 transition-colors"
                       >
-                        Digital Audio Players
+                        {t("nav.catDap")}
                       </Link>
                       <Link
                         href="/collection?category=CABLES"
                         className="block text-[15px] font-medium text-white hover:text-zinc-300 transition-colors"
                       >
-                        Cables &amp; Adapters
+                        {t("nav.catCables")}
                       </Link>
                       <Link
                         href="/collection?category=ACCESSORIES"
                         className="block text-[15px] font-medium text-white hover:text-zinc-300 transition-colors"
                       >
-                        Ear Tips &amp; Accessories
+                        {t("nav.catTips")}
                       </Link>
                     </div>
                   </div>
@@ -352,60 +357,60 @@ export default function Navbar() {
                   {/* Left Column 2: By Sound Signature */}
                   <div className="col-span-12 md:col-span-3">
                     <span className="text-[12px] font-sans font-medium text-[#888888] block mb-4">
-                      By Sound Signature
+                      {t("nav.bySignature")}
                     </span>
                     <div className="space-y-3">
                       <Link
                         href="/collection?signature=WARM"
                         className="block text-[15px] font-medium text-white hover:text-zinc-300 transition-colors"
                       >
-                        Warm &amp; Musical Bass
+                        {t("nav.sigWarm")}
                       </Link>
                       <Link
                         href="/collection?signature=HARMAN"
                         className="block text-[15px] font-medium text-white hover:text-zinc-300 transition-colors"
                       >
-                        Harman Target Curve
+                        {t("nav.sigHarman")}
                       </Link>
                       <Link
                         href="/collection?signature=NEUTRAL"
                         className="block text-[15px] font-medium text-white hover:text-zinc-300 transition-colors"
                       >
-                        Neutral Reference
+                        {t("nav.sigNeutral")}
                       </Link>
                       <Link
                         href="/collection?signature=V_SHAPE"
                         className="block text-[15px] font-medium text-white hover:text-zinc-300 transition-colors"
                       >
-                        V-Shape Dynamic Punch
+                        {t("nav.sigVShape")}
                       </Link>
                       <Link
                         href="/collection?signature=BRIGHT"
                         className="block text-[15px] font-medium text-white hover:text-zinc-300 transition-colors"
                       >
-                        Analytical &amp; Treble
+                        {t("nav.sigBright")}
                       </Link>
                       <Link
                         href="/graph"
                         className="block text-[15px] font-medium text-white hover:text-zinc-300 transition-colors"
                       >
-                        Squiglink Graph
+                        {t("nav.squigGraph")}
                       </Link>
                       <Link
                         href="/collection"
                         className="block text-[15px] font-medium text-white hover:text-zinc-300 transition-colors"
                       >
-                        Custom In-Ear Series
+                        {t("nav.customIem")}
                       </Link>
                     </div>
                   </div>
 
-                  {/* Right Column: 3 Showcase Visual Images (Pure Photography like Reference) */}
+                  {/* Right Column: 3 Showcase Visual Images */}
                   <div className="col-span-12 md:col-span-6 flex items-center gap-3.5">
                     {/* Vertical Pill Card 1 */}
                     <Link
                       href="/product/prod-blessing-3"
-                      className="relative w-[110px] lg:w-[130px] h-[270px] rounded-[24px] overflow-hidden group/img shrink-0 border border-white/10 bg-[#161616] block"
+                      className="relative w-[110px] lg:w-[130px] h-[270px] rounded-2xl overflow-hidden group/img shrink-0 bg-[#181818] block"
                     >
                       <Image
                         src="/hero-blessing-3.jpg"
@@ -418,7 +423,7 @@ export default function Navbar() {
                     {/* Vertical Pill Card 2 */}
                     <Link
                       href="/collection"
-                      className="relative w-[145px] lg:w-[165px] h-[270px] rounded-[24px] overflow-hidden group/img shrink-0 border border-white/10 bg-[#161616] block"
+                      className="relative w-[145px] lg:w-[165px] h-[270px] rounded-2xl overflow-hidden group/img shrink-0 bg-[#181818] block"
                     >
                       <Image
                         src="/model-iem-untuk-hero.webp"
@@ -431,7 +436,7 @@ export default function Navbar() {
                     {/* Wide Landscape Card 3 */}
                     <Link
                       href="/collection"
-                      className="relative flex-1 min-w-[200px] h-[270px] rounded-[24px] overflow-hidden group/img border border-white/10 bg-[#161616] block"
+                      className="relative flex-1 min-w-[200px] h-[270px] rounded-2xl overflow-hidden group/img bg-[#181818] block"
                     >
                       <Image
                         src="/images/Headphone-Zone-Moondrop-Chu-III-Homepage-Desktop-Banner-02.webp"
@@ -440,8 +445,8 @@ export default function Navbar() {
                         className="object-cover object-center group-hover/img:scale-105 transition-transform duration-500 ease-out"
                       />
                       <div className="absolute top-4 left-4 z-10">
-                        <span className="px-3.5 py-1.5 rounded-full bg-[#2e2e2e] text-white font-sans font-bold text-[10px] tracking-wider uppercase shadow-md inline-block leading-none">
-                          BEST SELLER
+                        <span className="px-3.5 py-1.5 rounded-full bg-[#181818]/90 backdrop-blur-sm text-white font-sans font-bold text-[10px] tracking-wider uppercase shadow-md inline-block leading-none">
+                          {t("nav.bestSellerBadge")}
                         </span>
                       </div>
                     </Link>
@@ -476,10 +481,10 @@ export default function Navbar() {
                   </div>
                   <div className="min-w-0">
                     <h4 className="text-sm font-semibold text-white tracking-wide group-hover/item:text-white transition-colors">
-                      How To Read Graph
+                      {t("nav.graphFreq")}
                     </h4>
                     <p className="text-xs text-zinc-400 leading-relaxed mt-0.5 group-hover/item:text-zinc-300 transition-colors">
-                      Learn the basics of reading frequency response curves.
+                      {t("nav.graphFreqDesc")}
                     </p>
                   </div>
                 </Link>
@@ -495,10 +500,10 @@ export default function Navbar() {
                   </div>
                   <div className="min-w-0">
                     <h4 className="text-sm font-semibold text-white tracking-wide group-hover/item:text-white transition-colors">
-                      IEM Signature
+                      {t("nav.graphTarget")}
                     </h4>
                     <p className="text-xs text-zinc-400 leading-relaxed mt-0.5 group-hover/item:text-zinc-300 transition-colors">
-                      Discover V-Shape, Neutral, and other sound profiles.
+                      {t("nav.graphTargetDesc")}
                     </p>
                   </div>
                 </Link>
@@ -514,10 +519,10 @@ export default function Navbar() {
                   </div>
                   <div className="min-w-0">
                     <h4 className="text-sm font-semibold text-white tracking-wide group-hover/item:text-white transition-colors">
-                      Find Your Signature
+                      {t("nav.graphEq")}
                     </h4>
                     <p className="text-xs text-zinc-400 leading-relaxed mt-0.5 group-hover/item:text-zinc-300 transition-colors">
-                      Select a musical genre to reveal the ideal tuning profile.
+                      {t("nav.graphEqDesc")}
                     </p>
                   </div>
                 </Link>
@@ -533,10 +538,10 @@ export default function Navbar() {
                   </div>
                   <div className="min-w-0">
                     <h4 className="text-sm font-semibold text-white tracking-wide group-hover/item:text-white transition-colors">
-                      Try Squiglink
+                      {t("nav.graphCommunity")}
                     </h4>
                     <p className="text-xs text-zinc-400 leading-relaxed mt-0.5 group-hover/item:text-zinc-300 transition-colors">
-                      Compare frequency responses using our interactive database.
+                      {t("nav.graphCommunityDesc")}
                     </p>
                   </div>
                 </Link>
@@ -568,10 +573,10 @@ export default function Navbar() {
                   </div>
                   <div className="min-w-0">
                     <h4 className="text-sm font-semibold text-white tracking-wide group-hover/item:text-white transition-colors">
-                      General FAQ
+                      {t("nav.supportKb")}
                     </h4>
                     <p className="text-xs text-zinc-400 leading-relaxed mt-0.5 group-hover/item:text-zinc-300 transition-colors">
-                      Common questions about products and accounts.
+                      {t("nav.supportKbDesc")}
                     </p>
                   </div>
                 </Link>
@@ -587,10 +592,10 @@ export default function Navbar() {
                   </div>
                   <div className="min-w-0">
                     <h4 className="text-sm font-semibold text-white tracking-wide group-hover/item:text-white transition-colors">
-                      Shipping & Returns
+                      {t("nav.supportTrack")}
                     </h4>
                     <p className="text-xs text-zinc-400 leading-relaxed mt-0.5 group-hover/item:text-zinc-300 transition-colors">
-                      Delivery times, tracking, and return policy.
+                      {t("nav.supportTrackDesc")}
                     </p>
                   </div>
                 </Link>
@@ -606,10 +611,10 @@ export default function Navbar() {
                   </div>
                   <div className="min-w-0">
                     <h4 className="text-sm font-semibold text-white tracking-wide group-hover/item:text-white transition-colors">
-                      Warranty Claims
+                      {t("nav.supportWarranty")}
                     </h4>
                     <p className="text-xs text-zinc-400 leading-relaxed mt-0.5 group-hover/item:text-zinc-300 transition-colors">
-                      Process for repairs and defective units.
+                      {t("nav.supportWarrantyDesc")}
                     </p>
                   </div>
                 </Link>
@@ -625,10 +630,10 @@ export default function Navbar() {
                   </div>
                   <div className="min-w-0">
                     <h4 className="text-sm font-semibold text-white tracking-wide group-hover/item:text-white transition-colors">
-                      Contact Us
+                      {t("nav.supportChat")}
                     </h4>
                     <p className="text-xs text-zinc-400 leading-relaxed mt-0.5 group-hover/item:text-zinc-300 transition-colors">
-                      Get in touch with our audio specialists.
+                      {t("nav.supportChatDesc")}
                     </p>
                   </div>
                 </Link>
@@ -711,17 +716,17 @@ export default function Navbar() {
 
                 {/* Notification Dropdown Container */}
                 <div 
-                  className={`absolute top-full right-0 mt-4 w-[380px] bg-[#141414] border border-[#2b2b2b] rounded-xl shadow-[0_25px_60px_rgba(0,0,0,0.95)] overflow-hidden transition-all duration-300 z-50 origin-top-right ${
+                  className={`absolute top-full right-0 mt-4 w-[min(92vw,380px)] bg-[#141414] rounded-2xl shadow-[0_25px_60px_rgba(0,0,0,0.95)] overflow-hidden transition-all duration-300 z-50 origin-top-right ${
                     isNotifOpen ? "opacity-100 scale-100 pointer-events-auto" : "opacity-0 scale-95 pointer-events-none"
                   }`}
                 >
                   {/* Header */}
-                  <div className="px-5 py-3.5 border-b border-[#242424] flex items-center justify-between bg-[#111111]">
+                  <div className="px-5 py-3.5 flex items-center justify-between bg-[#101010]">
                     <div className="flex items-center gap-2">
-                      <h3 className="font-heading font-medium text-sm text-[#FAF9F6] tracking-wide">Notifikasi</h3>
+                      <h3 className="font-heading font-medium text-sm text-[#FAF9F6] tracking-wide">{t("nav.notifications")}</h3>
                       {unreadCount > 0 && (
-                        <span className="text-[10px] font-mono bg-red-500/20 text-red-400 border border-red-500/30 px-2 py-0.5 rounded-full font-bold">
-                          {unreadCount} baru
+                        <span className="text-[10px] font-mono bg-red-500/20 text-red-400 px-2 py-0.5 rounded-full font-bold">
+                          {unreadCount} {t("nav.newCount")}
                         </span>
                       )}
                     </div>
@@ -731,16 +736,16 @@ export default function Navbar() {
                         onClick={markAllAsRead}
                         className="text-[11px] font-mono text-white/80 hover:text-white hover:underline cursor-pointer transition-colors"
                       >
-                        Tandai Semua Dibaca
+                        {t("nav.markAllRead")}
                       </button>
                     )}
                   </div>
 
                   {/* Notification List */}
-                  <div className="max-h-[380px] overflow-y-auto custom-scrollbar divide-y divide-[#1e1e1e]">
+                  <div className="max-h-[380px] overflow-y-auto custom-scrollbar space-y-0.5 p-1.5">
                     {notifications.length === 0 ? (
                       <div className="p-8 text-center text-[#777] text-xs font-mono">
-                        Tidak ada notifikasi saat ini
+                        {t("nav.noNotifications")}
                       </div>
                     ) : (
                       notifications.slice(0, 6).map((notif) => (
@@ -751,8 +756,8 @@ export default function Navbar() {
                             setIsNotifOpen(false);
                             router.push(notif.actionLink);
                           }}
-                          className={`flex gap-3 px-4 py-3.5 hover:bg-[#1a1a1a] transition-colors cursor-pointer relative group ${
-                            notif.unread ? "bg-[#161616]" : "bg-transparent opacity-80 hover:opacity-100"
+                          className={`flex gap-3 px-3.5 py-3 rounded-xl hover:bg-[#1f1f1f] transition-colors cursor-pointer relative group ${
+                            notif.unread ? "bg-[#1a1a1a]" : "bg-transparent opacity-80 hover:opacity-100"
                           }`}
                         >
                           {notif.unread && (
@@ -760,7 +765,7 @@ export default function Navbar() {
                           )}
 
                           {/* Icon based on type */}
-                          <div className="w-9 h-9 rounded-full bg-[#202020] border border-[#333] shrink-0 overflow-hidden flex items-center justify-center text-white">
+                          <div className="w-9 h-9 rounded-full bg-[#222222] shrink-0 overflow-hidden flex items-center justify-center text-white">
                             {notif.type === "order" && (
                               <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
                             )}
@@ -792,13 +797,13 @@ export default function Navbar() {
                   </div>
 
                   {/* Dropdown Footer */}
-                  <div className="p-3 border-t border-[#242424] bg-[#111111] text-center">
+                  <div className="p-3 bg-[#101010] text-center">
                     <Link
                       href="/notifications"
                       onClick={() => setIsNotifOpen(false)}
                       className="text-xs font-mono font-bold uppercase tracking-wider text-[#FAF9F6] hover:text-white transition-colors inline-flex items-center gap-1.5 group"
                     >
-                      <span>Lihat Semua Notifikasi</span>
+                      <span>{t("nav.viewAllNotifications")}</span>
                       <span>({notifications.length})</span>
                       <KeyboardArrowRight className="w-3.5 h-3.5 stroke-[2.5] group-hover:translate-x-0.5 transition-transform" />
                     </Link>
@@ -836,10 +841,10 @@ export default function Navbar() {
             </svg>
             {totalCount > 0 && (
               <span
-                className={`absolute -top-1.5 -right-1.5 flex h-4 min-w-4 px-1 items-center justify-center rounded-full text-[9px] font-bold text-white border border-[#0e0e0e] shadow-sm transition-all duration-300 ${
+                className={`absolute -top-1.5 -right-1.5 flex h-4 min-w-4 px-1 items-center justify-center rounded-full text-[9px] font-bold transition-all duration-300 ${
                   isCartBouncing
-                    ? "scale-140 bg-emerald-500 shadow-[0_0_12px_rgba(16,185,129,0.8)]"
-                    : "scale-100 bg-[#ef4444]"
+                    ? "scale-125 bg-[#BFDD25] text-black"
+                    : "scale-100 bg-[#ef4444] text-white"
                 }`}
               >
                 {totalCount > 99 ? "99+" : totalCount}
@@ -848,12 +853,12 @@ export default function Navbar() {
           </button>
           <div className="hidden md:block">
             {!mounted ? (
-              <div className="w-24 h-8 bg-[#161616] border border-[#222] rounded-full animate-pulse ml-3" />
+              <div className="w-24 h-8 bg-[#161616] rounded-full animate-pulse ml-3" />
             ) : userSession ? (
               <div className="relative group/user ml-3 py-2">
                 {/* Trigger Button */}
-                <div className="flex items-center gap-2.5 cursor-pointer bg-[#141414] hover:bg-[#1c1c1c] border border-[#262626] hover:border-[#3e3e3e] p-1.5 px-3 rounded-full transition-all duration-200 shadow-sm">
-                  <div className="w-6 h-6 rounded-full bg-[#222] border border-[#333] flex items-center justify-center text-[#bbb] shrink-0 overflow-hidden">
+                <div className="flex items-center gap-2.5 cursor-pointer bg-[#141414] hover:bg-[#1f1f1f] p-1.5 px-3 rounded-full transition-all duration-200 shadow-sm">
+                  <div className="w-6 h-6 rounded-full bg-[#222] flex items-center justify-center text-[#bbb] shrink-0 overflow-hidden">
                     {userSession.avatar && userSession.avatar !== "/placeholder.svg" ? (
                       <img src={userSession.avatar} alt="Avatar" className="w-full h-full object-cover" />
                     ) : (
@@ -868,14 +873,14 @@ export default function Navbar() {
                   </div>
                 </div>
 
-                {/* Authentic Shadcn UI Dropdown Menu */}
+                {/* Desktop Account Dropdown Menu */}
                 <div className="absolute top-full right-0 pt-1.5 w-64 opacity-0 translate-y-1 pointer-events-none group-hover/user:opacity-100 group-hover/user:translate-y-0 group-hover/user:pointer-events-auto transition-all duration-150 z-50">
-                  <div className="bg-[#0f0f0f]/95 backdrop-blur-xl border border-[#262626] rounded-2xl shadow-[0_20px_60px_-10px_rgba(0,0,0,0.9)] p-1.5 text-left overflow-hidden ring-1 ring-white/5">
+                  <div className="bg-[#0f0f0f]/98 backdrop-blur-xl rounded-2xl shadow-[0_20px_60px_-10px_rgba(0,0,0,0.9)] p-1.5 text-left overflow-hidden">
                     
                     {/* DropdownMenuLabel */}
-                    <div className="px-3.5 py-3 mb-1 bg-white/[0.02] rounded-xl border border-white/5 space-y-2">
+                    <div className="px-3.5 py-3 mb-1.5 bg-[#161616] rounded-xl space-y-2">
                       <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-full bg-[#222] border border-[#333] overflow-hidden shrink-0 flex items-center justify-center text-xs font-mono text-white">
+                        <div className="w-8 h-8 rounded-full bg-[#242424] overflow-hidden shrink-0 flex items-center justify-center text-xs font-mono text-white">
                           {userSession.avatar && userSession.avatar !== "/placeholder.svg" ? (
                             <img src={userSession.avatar} alt="Avatar" className="w-full h-full object-cover" />
                           ) : (
@@ -885,7 +890,7 @@ export default function Navbar() {
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
                             <span className="font-sans text-xs font-semibold text-white truncate">{userSession.name || userSession.email || "User"}</span>
-                            <span className="text-[9px] font-mono font-semibold uppercase tracking-wider text-white bg-[#222] border border-[#333] px-1.5 py-0.2 rounded shrink-0">
+                            <span className="text-[9px] font-mono font-semibold uppercase tracking-wider text-white bg-[#242424] px-1.5 py-0.5 rounded-full shrink-0">
                               {userSession.isSeller || userSession.sellerStatus === "APPROVED" || (userSession as any).role === "SELLER" || (userSession as any).role === "seller" ? t("common.seller") : t("common.buyer")}
                             </span>
                           </div>
@@ -893,8 +898,6 @@ export default function Navbar() {
                         </div>
                       </div>
                     </div>
-
-                    <div className="h-px bg-[#222222] my-1" />
 
                     {/* DropdownMenuItems */}
                     <div className="space-y-0.5 py-0.5">
@@ -919,9 +922,9 @@ export default function Navbar() {
                             <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24" className="text-amber-400 group-hover/item:text-amber-300 transition-colors">
                               <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" />
                             </svg>
-                            <span>Dashboard Admin</span>
+                            <span>{t("nav.adminDashboard")}</span>
                           </div>
-                          <span className="text-[10px] font-mono text-amber-400/90 bg-amber-400/10 border border-amber-400/20 px-1.5 py-0.5 rounded tracking-widest font-semibold">ADMIN</span>
+                          <span className="text-[10px] font-mono text-amber-400/90 bg-amber-400/10 px-1.5 py-0.5 rounded-full tracking-widest font-semibold">ADMIN</span>
                         </Link>
                       )}
 
@@ -954,13 +957,13 @@ export default function Navbar() {
                         <Link
                           href="/sell"
                           prefetch={false}
-                          className="flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium text-purple-400 hover:bg-[#1f1f1f] transition-all duration-150 group/item"
+                          className="flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium text-[#FAF9F6] bg-[#161616] hover:bg-[#1f1f1f] transition-all duration-150 group/item my-0.5"
                         >
                           <div className="flex items-center gap-2.5">
-                            <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M13.5 21v-7.5a.75.75 0 01.75-.75h3a.75.75 0 01.75.75V21m-4.5 0H2.36m11.14 0H18m0 0h3.64m-1.39 0V9.349m-16.5 11.65V9.35m0 0a3.001 3.001 0 003.75-.615A2.993 2.993 0 009.75 9.75c.896 0 1.7-.393 2.25-1.016a2.993 2.993 0 002.25 1.016c.896 0 1.7-.393 2.25-1.016a3.001 3.001 0 003.75.614m-16.5 0a3.004 3.004 0 01-.621-4.72L4.318 3.44A1.5 1.5 0 015.378 3h13.243a1.5 1.5 0 011.06.44l1.19 1.189a3 3 0 01-.621 4.72m-13.5 8.65h3.75a.75.75 0 00.75-.75V13.5a.75.75 0 00-.75-.75H6.75a.75.75 0 00-.75.75v3.75c0 .415.336.75.75.75z"/></svg>
+                            <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24" className="text-[#BFDD25]"><path strokeLinecap="round" strokeLinejoin="round" d="M13.5 21v-7.5a.75.75 0 01.75-.75h3a.75.75 0 01.75.75V21m-4.5 0H2.36m11.14 0H18m0 0h3.64m-1.39 0V9.349m-16.5 11.65V9.35m0 0a3.001 3.001 0 003.75-.615A2.993 2.993 0 009.75 9.75c.896 0 1.7-.393 2.25-1.016a2.993 2.993 0 002.25 1.016c.896 0 1.7-.393 2.25-1.016a3.001 3.001 0 003.75.614m-16.5 0a3.004 3.004 0 01-.621-4.72L4.318 3.44A1.5 1.5 0 015.378 3h13.243a1.5 1.5 0 011.06.44l1.19 1.189a3 3 0 01-.621 4.72m-13.5 8.65h3.75a.75.75 0 00.75-.75V13.5a.75.75 0 00-.75-.75H6.75a.75.75 0 00-.75.75v3.75c0 .415.336.75.75.75z"/></svg>
                             <span>{t("nav.openStore")}</span>
                           </div>
-                          <span className="text-[10px] font-mono text-purple-400/80 tracking-widest font-semibold">{t("nav.new")}</span>
+                          <span className="text-[10px] font-mono bg-[#BFDD25]/15 text-[#BFDD25] px-1.5 py-0.5 rounded-full tracking-wider font-semibold uppercase">{t("nav.new")}</span>
                         </Link>
                       )}
 
@@ -976,14 +979,12 @@ export default function Navbar() {
                       </Link>
                     </div>
 
-                    <div className="h-px bg-[#222222] my-1" />
-
                     {/* DropdownMenuItem - Logout */}
-                    <div className="py-0.5">
+                    <div className="mt-1 pt-1 bg-[#141414]/60 rounded-xl">
                       <button
                         type="button"
                         onClick={() => setIsLogoutModalOpen(true)}
-                        className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium text-[#A1A1AA] hover:text-white hover:bg-[#1A1A1A] transition-all duration-150 cursor-pointer text-left group/logout"
+                        className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium text-[#A1A1AA] hover:text-white hover:bg-[#1F1F1F] transition-all duration-150 cursor-pointer text-left group/logout"
                       >
                         <div className="flex items-center gap-2.5">
                           <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24" className="text-[#71717A] group-hover/logout:text-white transition-colors"><path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
@@ -1000,7 +1001,7 @@ export default function Navbar() {
                 href={pathname === "/signup" ? "/login" : "/signup"}
                 className="px-5 py-2.5 ml-2 rounded-full bg-[#BFDD25] hover:bg-[#cbf026] text-black font-mono font-bold text-xs uppercase tracking-wider transition-all duration-200 shadow-sm inline-flex items-center justify-center cursor-pointer"
               >
-                {pathname === "/signup" ? (language === "id" ? "MASUK" : "SIGN IN") : t("nav.signUp")}
+                {pathname === "/signup" ? t("nav.signIn") : t("nav.signUp")}
               </Link>
             )}
           </div>
@@ -1049,21 +1050,21 @@ export default function Navbar() {
               animate={{ x: 0 }}
               exit={{ x: "100%" }}
               transition={{ type: "spring", damping: 30, stiffness: 320 }}
-              className="absolute top-0 right-0 bottom-0 w-[86vw] max-w-[380px] bg-[#0A0A0A] border-l border-[#222] shadow-[0_0_50px_rgba(0,0,0,0.9)] flex flex-col z-10 overflow-hidden font-sans"
+              className="absolute top-0 right-0 bottom-0 w-[86vw] max-w-[380px] bg-[#0A0A0A] shadow-[-20px_0_50px_rgba(0,0,0,0.9)] flex flex-col z-10 overflow-hidden font-sans"
             >
               {/* Top Action Header */}
-              <div className="h-20 px-6 border-b border-[#1C1C1C] flex items-center justify-between shrink-0 bg-[#0A0A0A]/95 backdrop-blur-md">
+              <div className="h-20 px-6 flex items-center justify-between shrink-0 bg-[#111111]">
                 <span className="font-heading font-extrabold text-xl tracking-tight text-white uppercase">
-                  Menu
+                  {t("nav.menu")}
                 </span>
                 
                 <div className="flex items-center gap-2">
                   {/* Account Action */}
                   <Link
-                    href={userSession ? "/profile" : "/login"}
+                    href={userSession ? "/settings" : "/login"}
                     onClick={() => setIsMobileMenuOpen(false)}
-                    aria-label="Account"
-                    className="w-10 h-10 rounded-full bg-[#161616] hover:bg-[#202020] border border-[#262626] flex items-center justify-center text-zinc-300 hover:text-white transition-colors"
+                    aria-label={t("nav.settings")}
+                    className="w-10 h-10 rounded-full bg-[#181818] hover:bg-[#222222] flex items-center justify-center text-zinc-300 hover:text-white transition-colors"
                   >
                     <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" />
@@ -1078,8 +1079,8 @@ export default function Navbar() {
                       setIsMobileMenuOpen(false);
                       setIsCartOpen(true);
                     }}
-                    aria-label="Cart"
-                    className="relative w-10 h-10 rounded-full bg-[#161616] hover:bg-[#202020] border border-[#262626] flex items-center justify-center text-zinc-300 hover:text-white transition-colors"
+                    aria-label={t("nav.cart")}
+                    className="relative w-10 h-10 rounded-full bg-[#181818] hover:bg-[#222222] flex items-center justify-center text-zinc-300 hover:text-white transition-colors cursor-pointer"
                   >
                     <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
@@ -1096,7 +1097,7 @@ export default function Navbar() {
                     type="button"
                     onClick={() => setIsMobileMenuOpen(false)}
                     aria-label="Close menu"
-                    className="w-10 h-10 rounded-full bg-[#1C1C1C] hover:bg-[#262626] border border-[#333] flex items-center justify-center text-white transition-all ml-1"
+                    className="w-10 h-10 rounded-full bg-[#1F1F1F] hover:bg-[#292929] flex items-center justify-center text-white transition-all ml-1 cursor-pointer"
                   >
                     <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -1106,14 +1107,14 @@ export default function Navbar() {
               </div>
 
               {/* Scrollable Content */}
-              <div className="flex-1 overflow-y-auto px-6 py-6 scrollbar-none flex flex-col gap-8">
+              <div className="flex-1 overflow-y-auto px-6 py-6 scrollbar-none flex flex-col gap-6">
                 {/* 1. Explore Section (Home, Collection, Graph, Support) */}
                 <div>
                   <span className="block font-mono text-[11px] font-bold tracking-[2px] uppercase text-zinc-500 mb-3">
-                    EXPLORE
+                    {t("nav.explore")}
                   </span>
 
-                  <div className="flex flex-col">
+                  <div className="flex flex-col gap-1.5">
                     {[
                       { label: t("nav.home"), href: "/" },
                       { label: t("nav.collection"), href: "/collection" },
@@ -1124,9 +1125,9 @@ export default function Navbar() {
                         key={idx}
                         href={item.href}
                         onClick={() => setIsMobileMenuOpen(false)}
-                        className="flex items-center justify-between py-4 border-b border-[#181818] group cursor-pointer"
+                        className="flex items-center justify-between px-4 py-3.5 rounded-2xl bg-[#111111] hover:bg-[#191919] transition-colors group cursor-pointer"
                       >
-                        <span className="font-sans font-semibold text-[18px] text-zinc-200 group-hover:text-white transition-colors">
+                        <span className="font-sans font-semibold text-[16px] text-zinc-200 group-hover:text-white transition-colors">
                           {item.label}
                         </span>
                         <svg
@@ -1148,11 +1149,15 @@ export default function Navbar() {
                 </div>
 
                 {/* 3. Account / Portal Area */}
-                <div className="pt-2 pb-6 border-t border-[#1C1C1C]">
+                <div className="pt-2 pb-6">
                   {userSession ? (
                     <div className="flex flex-col gap-3">
-                      <div className="flex items-center gap-3 p-3 rounded-2xl bg-[#141414] border border-[#242424]">
-                        <div className="w-10 h-10 rounded-full bg-[#202020] border border-[#303030] flex items-center justify-center text-zinc-300 shrink-0 font-mono text-sm font-bold">
+                      <Link
+                        href="/profile"
+                        onClick={() => setIsMobileMenuOpen(false)}
+                        className="flex items-center gap-3 p-3.5 rounded-2xl bg-[#141414] hover:bg-[#1C1C1C] transition-colors"
+                      >
+                        <div className="w-10 h-10 rounded-full bg-[#222222] flex items-center justify-center text-white shrink-0 font-mono text-sm font-bold">
                           {userSession.name?.[0]?.toUpperCase() || userSession.email?.[0]?.toUpperCase() || "U"}
                         </div>
                         <div className="min-w-0 flex-1">
@@ -1163,25 +1168,39 @@ export default function Navbar() {
                             {userSession.email}
                           </p>
                         </div>
-                      </div>
+                      </Link>
 
-                      <div className="grid grid-cols-2 gap-2 mt-1">
+                      <div className="grid grid-cols-2 gap-2">
                         <Link
                           href="/orders"
                           onClick={() => setIsMobileMenuOpen(false)}
-                          className="px-3.5 py-2.5 rounded-xl bg-[#161616] hover:bg-[#202020] border border-[#262626] text-center font-sans font-semibold text-xs text-zinc-200"
+                          className="px-3.5 py-2.5 rounded-xl bg-[#141414] hover:bg-[#1F1F1F] text-center font-sans font-semibold text-xs text-zinc-200 transition-colors"
                         >
                           {t("nav.orders")}
                         </Link>
                         <Link
+                          href="/settings"
+                          onClick={() => setIsMobileMenuOpen(false)}
+                          className="px-3.5 py-2.5 rounded-xl bg-[#141414] hover:bg-[#1F1F1F] text-center font-sans font-semibold text-xs text-zinc-200 transition-colors"
+                        >
+                          {t("nav.settings")}
+                        </Link>
+                        <Link
                           href="/notifications"
                           onClick={() => setIsMobileMenuOpen(false)}
-                          className="px-3.5 py-2.5 rounded-xl bg-[#161616] hover:bg-[#202020] border border-[#262626] text-center font-sans font-semibold text-xs text-zinc-200 flex items-center justify-center gap-1.5"
+                          className="px-3.5 py-2.5 rounded-xl bg-[#141414] hover:bg-[#1F1F1F] text-center font-sans font-semibold text-xs text-zinc-200 flex items-center justify-center gap-1.5 transition-colors"
                         >
-                          <span>Notifikasi</span>
+                          <span>{t("nav.notifications")}</span>
                           {unreadCount > 0 && (
                             <span className="w-2 h-2 rounded-full bg-[#ef4444]" />
                           )}
+                        </Link>
+                        <Link
+                          href="/profile"
+                          onClick={() => setIsMobileMenuOpen(false)}
+                          className="px-3.5 py-2.5 rounded-xl bg-[#141414] hover:bg-[#1F1F1F] text-center font-sans font-semibold text-xs text-zinc-200 transition-colors"
+                        >
+                          {t("nav.profile")}
                         </Link>
                       </div>
 
@@ -1189,10 +1208,10 @@ export default function Navbar() {
                         <Link
                           href="/admin"
                           onClick={() => setIsMobileMenuOpen(false)}
-                          className="w-full py-2.5 px-4 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 hover:text-amber-300 font-sans font-bold text-xs flex items-center justify-between"
+                          className="w-full py-3 px-4 rounded-xl bg-[#181818] hover:bg-[#222222] text-amber-400 hover:text-amber-300 font-sans font-bold text-xs flex items-center justify-between transition-colors"
                         >
-                          <span>Dashboard Admin</span>
-                          <span className="text-[10px] uppercase tracking-wider font-mono">PANEL &rarr;</span>
+                          <span>{t("nav.adminDashboard")}</span>
+                          <span className="text-[10px] uppercase tracking-wider font-mono">{t("nav.panelAction")} &rarr;</span>
                         </Link>
                       )}
 
@@ -1200,19 +1219,22 @@ export default function Navbar() {
                         <Link
                           href="/seller"
                           onClick={() => setIsMobileMenuOpen(false)}
-                          className="w-full py-2.5 px-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 hover:text-emerald-300 font-sans font-bold text-xs flex items-center justify-between"
+                          className="w-full py-3 px-4 rounded-xl bg-[#141414] hover:bg-[#1F1F1F] text-emerald-400 hover:text-emerald-300 font-sans font-bold text-xs flex items-center justify-between transition-colors"
                         >
                           <span>{t("nav.sellerVault")}</span>
-                          <span className="text-[10px] uppercase tracking-wider font-mono">STORE &rarr;</span>
+                          <span className="text-[10px] uppercase tracking-wider font-mono">{t("nav.storeAction")} &rarr;</span>
                         </Link>
                       ) : (
                         <Link
                           href="/sell"
                           onClick={() => setIsMobileMenuOpen(false)}
-                          className="w-full py-2.5 px-4 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-400 hover:text-purple-300 font-sans font-bold text-xs flex items-center justify-between"
+                          className="w-full py-3 px-4 rounded-xl bg-[#141414] hover:bg-[#1F1F1F] text-[#FAF9F6] font-sans font-bold text-xs flex items-center justify-between transition-colors"
                         >
-                          <span>{t("nav.openStore")}</span>
-                          <span className="text-[10px] uppercase tracking-wider font-mono">JOIN &rarr;</span>
+                          <span className="flex items-center gap-2">
+                            <span className="w-2 h-2 rounded-full bg-[#BFDD25] shrink-0" />
+                            <span>{t("nav.openStore")}</span>
+                          </span>
+                          <span className="text-[10px] uppercase tracking-wider font-mono text-[#BFDD25]">{t("nav.openStoreAction")} &rarr;</span>
                         </Link>
                       )}
 
@@ -1232,16 +1254,16 @@ export default function Navbar() {
                       <Link
                         href="/signup"
                         onClick={() => setIsMobileMenuOpen(false)}
-                        className="w-full py-3.5 rounded-full bg-[#BFDD25] hover:bg-[#cbf026] text-black font-sans font-bold text-xs tracking-wider uppercase text-center transition-all shadow-md"
+                        className="w-full py-3.5 rounded-full bg-[#BFDD25] hover:bg-[#cbf026] text-black font-sans font-bold text-xs tracking-wider uppercase text-center transition-all"
                       >
                         {t("nav.signUp")}
                       </Link>
                       <Link
                         href="/login"
                         onClick={() => setIsMobileMenuOpen(false)}
-                        className="w-full py-3 rounded-full bg-[#181818] hover:bg-[#222] border border-[#2E2E2E] text-white font-sans font-semibold text-xs tracking-wider uppercase text-center transition-all"
+                        className="w-full py-3 rounded-full bg-[#181818] hover:bg-[#222222] text-white font-sans font-semibold text-xs tracking-wider uppercase text-center transition-all"
                       >
-                        {language === "id" ? "MASUK" : "SIGN IN"}
+                        {t("nav.signIn")}
                       </Link>
                     </div>
                   )}
@@ -1277,34 +1299,34 @@ export default function Navbar() {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 12 }}
               transition={{ duration: 0.18, ease: "easeOut" }}
-              className="relative w-full max-w-[420px] bg-[#0E0E0E] border border-[#262626] rounded-2xl p-6 sm:p-7 shadow-[0_25px_60px_rgba(0,0,0,0.9)] z-10 font-sans"
+              className="relative w-full max-w-[420px] bg-[#101010] rounded-2xl p-6 sm:p-7 shadow-[0_25px_60px_rgba(0,0,0,0.9)] z-10 font-sans"
             >
               {/* Header Icon + Title */}
               <div className="flex items-start gap-4">
-                <div className="w-10 h-10 shrink-0 rounded-xl bg-red-500/10 border border-red-500/20 flex items-center justify-center text-red-400">
+                <div className="w-10 h-10 shrink-0 rounded-xl bg-red-500/15 flex items-center justify-center text-red-400">
                   <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
                   </svg>
                 </div>
                 <div className="flex-1 min-w-0">
                   <h3 className="text-sm font-heading font-bold uppercase tracking-wider text-white">
-                    Konfirmasi Keluar
+                    {t("nav.logoutConfirmTitle")}
                   </h3>
                   <p className="text-xs text-[#A1A1AA] leading-relaxed mt-2">
-                    Apakah Anda yakin ingin keluar dari akun Tonalzone? Anda perlu masuk kembali untuk mengakses keranjang belanja, wishlist, dan riwayat pesanan Anda.
+                    {t("nav.logoutConfirmDesc")}
                   </p>
                 </div>
               </div>
 
               {/* Action Buttons */}
-              <div className="flex items-center justify-end gap-3 mt-6 pt-4 border-t border-[#1C1C1C]">
+              <div className="flex items-center justify-end gap-3 mt-6 pt-2">
                 <button
                   type="button"
                   disabled={isLoggingOut}
                   onClick={() => setIsLogoutModalOpen(false)}
-                  className="px-5 py-2.5 text-xs font-mono uppercase tracking-wider text-[#A1A1AA] hover:text-white bg-[#181818] hover:bg-[#222222] border border-[#282828] rounded-full transition-colors cursor-pointer disabled:opacity-50"
+                  className="px-5 py-2.5 text-xs font-mono uppercase tracking-wider text-[#A1A1AA] hover:text-white bg-[#181818] hover:bg-[#222222] rounded-full transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  Batal
+                  {t("nav.cancel")}
                 </button>
                 <button
                   type="button"
@@ -1315,10 +1337,10 @@ export default function Navbar() {
                   {isLoggingOut ? (
                     <>
                       <span className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-                      <span>Keluar...</span>
+                      <span>{t("nav.loggingOut")}</span>
                     </>
                   ) : (
-                    <span>Ya, Keluar</span>
+                    <span>{t("nav.confirmLogout")}</span>
                   )}
                 </button>
               </div>

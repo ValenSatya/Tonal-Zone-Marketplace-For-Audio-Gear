@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { userRepo, storeRepo, brandRepo } from "@/lib/supabase-db";
+import { requireAuth } from "@/lib/auth/guard";
 
 export async function POST(request: Request) {
+  const auth = await requireAuth();
+  if (auth.error) return auth.error;
+
   try {
     const body = await request.json();
     const {
@@ -14,14 +18,17 @@ export async function POST(request: Request) {
       bankInfo,
     } = body;
 
-    if (!email || !storeName) {
+    const cleanEmail =
+      auth.user.role === "ADMIN" && typeof email === "string" && email.trim()
+        ? email.trim().toLowerCase()
+        : auth.user.email;
+
+    if (!storeName) {
       return NextResponse.json(
-        { success: false, error: "Email dan nama toko wajib diisi." },
+        { success: false, error: "Nama toko wajib diisi." },
         { status: 400 }
       );
     }
-
-    const cleanEmail = email.trim().toLowerCase();
 
     // 1. Ensure user exists
     const user = await userRepo.upsert({

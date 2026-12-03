@@ -17,28 +17,28 @@ const RELATED_PRODUCTS = [
     name: "Moondrop Aria Snow Edition",
     brand: "MOONDROP",
     price: 79.99,
-    image: "https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=800",
+    image: "/hero-blessing-3.jpg",
   },
   {
     id: "prod-btr5",
     name: "FiiO BTR5 Portable DAC AMP",
     brand: "FIIO",
     price: 119.50,
-    image: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800",
+    image: "/hero-banner.jpg",
   },
   {
     id: "prod-cp145",
     name: "SpinFit CP145 Medical Grade Silicone Eartips",
     brand: "SPINFIT",
     price: 12.00,
-    image: "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800",
+    image: "/model-iem-untuk-hero.webp",
   },
   {
     id: "prod-zonie",
     name: "Tripowin Zonie 16 Core Silver Plated Cable",
     brand: "TRIPOWIN",
     price: 19.90,
-    image: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800",
+    image: "/hero-blessing-3-right.jpg",
   },
 ];
 

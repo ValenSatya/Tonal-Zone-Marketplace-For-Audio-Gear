@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { orderRepo, TrackingStatusCode } from "@/lib/supabase-db";
+import { requireOrderAccess } from "@/lib/auth/guard";
 
 export async function GET(
   request: Request,
@@ -7,6 +8,9 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
+    const access = await requireOrderAccess(id, "either");
+    if (access.error) return access.error;
+
     const tracking = await orderRepo.getTracking(id);
 
     if (!tracking) {
@@ -36,6 +40,9 @@ export async function POST(
 ) {
   try {
     const { id } = await params;
+    const access = await requireOrderAccess(id, "either");
+    if (access.error) return access.error;
+
     const body = await request.json().catch(() => ({}));
     const { action, status } = body;
 

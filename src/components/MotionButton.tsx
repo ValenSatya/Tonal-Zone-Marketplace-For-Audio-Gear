@@ -39,7 +39,7 @@ export default function MotionButton({
     hoverOverlayBg = "bg-[#030303]";
     textColorClass = "text-[#030303] group-hover:text-white";
   } else if (variant === "dark") {
-    defaultBg = "bg-[#030303] border border-[#2a2a2a]";
+    defaultBg = "bg-[#161616]";
     hoverOverlayBg = "bg-[#BFDD25]";
     textColorClass = "text-[#FAF9F6] group-hover:text-[#030303]";
   } else if (variant === "light") {

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { orderRepo, reviewRepo } from "@/lib/supabase-db";
 import { recordProductReviewScore } from "@/lib/products-db";
+import { requireAuth, canAccessOrder } from "@/lib/auth/guard";
 
 /**
  * GET /api/reviews
@@ -41,6 +42,9 @@ export async function GET(request: Request) {
  * Submit a product review from a completed order
  */
 export async function POST(request: Request) {
+  const auth = await requireAuth();
+  if (auth.error) return auth.error;
+
   try {
     const body = await request.json();
 
@@ -117,7 +121,7 @@ export async function POST(request: Request) {
 
     // 2. Resolve order context if orderId is provided
     let resolvedProductName = providedProductName || "Audiophile Product";
-    let resolvedProductImage = providedProductImage || "https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=800";
+    let resolvedProductImage = providedProductImage || "/images/fallback-product.svg";
     let resolvedVariant = providedVariant || "Standard Edition";
     let resolvedStoreId = "store-moondrop-official";
     let resolvedStoreName = "Official Flagship Store";
@@ -126,6 +130,12 @@ export async function POST(request: Request) {
     if (orderId) {
       const order = await orderRepo.findById(orderId);
       if (order) {
+        if (!canAccessOrder(auth.user, order, "buyer")) {
+          return NextResponse.json(
+            { success: false, error: "Akses ditolak. Anda bukan pemilik pesanan ini." },
+            { status: 403 }
+          );
+        }
         resolvedStoreId = order.storeId;
         resolvedStoreName = order.storeName;
         if (!isAnonymous && !providedBuyerName) {

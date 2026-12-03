@@ -1,4 +1,18 @@
 import { supabase } from "./supabase";
+import {
+  generateUserId,
+  generateAddressId,
+  generateStoreId,
+  generateBrandId,
+  generateCategoryId,
+  generateProductId,
+  generateOrderId,
+  generateReviewId,
+  generateVoucherId,
+  generateNotificationId,
+  generateConversationId,
+  generateMessageId,
+} from "./id-generator";
 export { supabase };
 
 export interface DbUser {
@@ -229,11 +243,11 @@ export const userRepo = {
     const existing = await this.findByEmail(email);
 
     const payload = {
-      id: user.id || existing?.id || `usr-${Date.now()}-${Math.random().toString(36).substring(7)}`,
+      id: user.id || existing?.id || generateUserId(user.name || email),
       email,
       name: user.name ?? existing?.name ?? email.split("@")[0],
       avatar: user.avatar ?? existing?.avatar ?? "/placeholder.svg",
-      role: user.role ?? existing?.role ?? (email.includes("admin") ? "ADMIN" : "BUYER"),
+      role: user.role ?? existing?.role ?? "BUYER",
       location: user.location ?? existing?.location ?? "Indonesia",
       language: user.language ?? existing?.language ?? "id",
       tuningPreference: user.tuningPreference ?? existing?.tuningPreference ?? "Reference / Neutral",
@@ -336,7 +350,7 @@ export const userRepo = {
     let user = key.includes("@") ? await this.findByEmail(key) : await this.findById(key);
     let currentAddresses = await this.getAddresses(key);
 
-    const addressId = address.id || `addr-${Date.now()}-${Math.random().toString(36).substring(7)}`;
+    const addressId = address.id || generateAddressId();
     const isFirst = currentAddresses.length === 0;
     const shouldBeDefault = address.isDefault !== undefined ? address.isDefault : isFirst;
 
@@ -572,7 +586,7 @@ export const storeRepo = {
     bannerUrl?: string | null;
   }): Promise<DbStore | null> {
     const payload = {
-      id: `store-${Date.now()}-${Math.random().toString(36).substring(7)}`,
+      id: generateStoreId(store.storeName),
       userId: store.userId,
       storeName: store.storeName.trim(),
       description: store.description || "",
@@ -619,7 +633,7 @@ export const brandRepo = {
     }
 
     const payload = {
-      id: `brand-${Date.now()}-${Math.random().toString(36).substring(7)}`,
+      id: generateBrandId(trimmed),
       name: trimmed,
       status: "APPROVED",
       submittedById: submittedById || null,
@@ -647,7 +661,7 @@ export const categoryRepo = {
     }
 
     const payload = {
-      id: `cat-${Date.now()}-${Math.random().toString(36).substring(7)}`,
+      id: generateCategoryId(formatted),
       name: formatted,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -677,7 +691,7 @@ export const productRepo = {
     images?: string[];
   }): Promise<DbProduct | null> {
     const payload = {
-      id: product.id || `prod-${Date.now()}-${Math.random().toString(36).substring(7)}`,
+      id: product.id || generateProductId(product.name),
       name: product.name,
       storeId: product.storeId,
       brandId: product.brandId,
@@ -966,6 +980,8 @@ export interface DbOrder {
   paymentMethod: string;
   paymentStatus: "PENDING" | "PAID" | "FAILED" | "EXPIRED";
   escrowStatus: "PAYMENT_PENDING" | "HELD_IN_ESCROW" | "IN_TRANSIT" | "DELIVERED" | "FUNDS_RELEASED_TO_SELLER" | "DISPUTED" | "REFUNDED";
+  midtransSnapToken?: string;
+  midtransRedirectUrl?: string;
   disputeReason?: string;
   returnId?: string;
   returnStatus?: ReturnStatusCode;
@@ -1253,6 +1269,8 @@ export const orderRepo = {
             paymentMethod: meta.paymentMethod || cached?.paymentMethod || "QRIS",
             paymentStatus: dbOrder.status === "PENDING" ? "PENDING" : (dbOrder.status === "CANCELLED" ? "FAILED" : "PAID"),
             escrowStatus: meta.cancelReason ? "REFUNDED" : resolvedEscrowStatus,
+            midtransSnapToken: meta.midtransSnapToken || cached?.midtransSnapToken,
+            midtransRedirectUrl: meta.midtransRedirectUrl || cached?.midtransRedirectUrl,
             trackingHistory: meta.trackingHistory || cached?.trackingHistory || [
               {
                 id: `chk-${dbOrder.id}-created`,
@@ -1355,6 +1373,8 @@ export const orderRepo = {
         paymentMethod: meta.paymentMethod || "QRIS",
         paymentStatus: (meta.escrowStatus === "PAYMENT_PENDING" || !meta.escrowStatus) ? "PENDING" : "PAID",
         escrowStatus: meta.escrowStatus || "HELD_IN_ESCROW",
+        midtransSnapToken: meta.midtransSnapToken,
+        midtransRedirectUrl: meta.midtransRedirectUrl,
         trackingHistory: meta.trackingHistory || [],
         estimatedDeliveryDays: meta.estimatedDeliveryDays || 3,
         hasReviewed: Boolean(meta.hasReviewed),
@@ -1500,7 +1520,7 @@ export const orderRepo = {
   async create(order: Omit<DbOrder, "createdAt" | "updatedAt">): Promise<DbOrder> {
     const now = new Date();
     const nowIso = now.toISOString();
-    const orderId = order.id || `ORD-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const orderId = order.id || generateOrderId();
     const initialCheckpoints: DbTrackingCheckpoint[] = order.trackingHistory || [
       {
         id: `chk-${Date.now()}-1`,
@@ -1566,6 +1586,8 @@ export const orderRepo = {
       waybillNumber: newOrder.waybillNumber,
       paymentMethod: newOrder.paymentMethod,
       escrowStatus: newOrder.escrowStatus,
+      midtransSnapToken: newOrder.midtransSnapToken,
+      midtransRedirectUrl: newOrder.midtransRedirectUrl,
       trackingHistory: newOrder.trackingHistory,
       estimatedDeliveryDays: newOrder.estimatedDeliveryDays,
       createdAt: nowIso,
@@ -2195,79 +2217,109 @@ export const orderRepo = {
     reason: string = "Dibatalkan oleh pembeli",
     cancelledBy: "BUYER" | "SELLER" = "BUYER"
   ): Promise<{ success: boolean; order?: DbOrder; error?: string }> {
-    const order = await this.findById(id);
-    if (!order) return { success: false, error: "Pesanan tidak ditemukan." };
+    const trimmedId = id.trim();
+    const allOrders = await this.getAll();
+    const matchingSubOrders = allOrders.filter(
+      (o) =>
+        o.id.toLowerCase() === trimmedId.toLowerCase() ||
+        (o.parentOrderId && o.parentOrderId.toLowerCase() === trimmedId.toLowerCase())
+    );
 
-    // Validation: cannot cancel if already in transit or delivered
-    if (order.escrowStatus === "IN_TRANSIT" || order.escrowStatus === "DELIVERED") {
-      return {
-        success: false,
-        error: "Pesanan sudah dalam pengiriman kurir. Pembatalan tidak dapat dilakukan langsung, silakan ajukan retur saat paket tiba.",
-      };
+    const targets = matchingSubOrders.length > 0
+      ? matchingSubOrders
+      : (() => {
+          return [];
+        })();
+
+    const resolvedTargets = targets.length > 0 ? targets : await (async () => {
+      const single = await this.findById(trimmedId);
+      return single ? [single] : [];
+    })();
+
+    if (resolvedTargets.length === 0) {
+      return { success: false, error: "Pesanan tidak ditemukan." };
     }
-    if (order.escrowStatus === "FUNDS_RELEASED_TO_SELLER") {
-      return {
-        success: false,
-        error: "Pesanan sudah selesai dan dana telah dicairkan ke penjual.",
-      };
+
+    // Validation across all sub-orders: cannot cancel if any sub-order is already shipped/settled
+    for (const target of resolvedTargets) {
+      if (target.escrowStatus === "IN_TRANSIT" || target.escrowStatus === "DELIVERED") {
+        return {
+          success: false,
+          error: "Pesanan sudah dalam pengiriman kurir. Pembatalan tidak dapat dilakukan langsung, silakan ajukan retur saat paket tiba.",
+        };
+      }
+      if (target.escrowStatus === "FUNDS_RELEASED_TO_SELLER") {
+        return {
+          success: false,
+          error: "Pesanan sudah selesai dan dana telah dicairkan ke penjual.",
+        };
+      }
     }
 
     const now = new Date();
     const nowIso = now.toISOString();
-
-    order.paymentStatus = "FAILED";
-    order.escrowStatus = "REFUNDED";
-    order.cancelReason = reason;
-    order.cancelledBy = cancelledBy;
-    order.cancelledAt = nowIso;
-    order.updatedAt = nowIso;
-
-    // Add cancellation checkpoint to trackingHistory
-    const cancelCheckpoint: DbTrackingCheckpoint = {
-      id: `chk-${order.id}-cancelled`,
-      orderId: order.id,
-      status: "ORDER_CREATED",
-      title: cancelledBy === "BUYER" ? "Pesanan Dibatalkan Pembeli" : "Pesanan Dibatalkan Penjual",
-      description: `Alasan: ${reason}. Dana escrow telah dikembalikan 100% ke rekening/saldo asal.`,
-      location: "Platform Escrow",
-      timestamp: nowIso,
-      timeFormatted: formatCheckpointTime(now),
-      isCompleted: true,
-    };
-    order.trackingHistory = [...(order.trackingHistory || []), cancelCheckpoint];
-
-    globalOrdersCache.set(order.id, order);
-
     const metaStore = loadPersistentOrdersMeta();
-    metaStore[order.id] = {
-      ...(metaStore[order.id] || {}),
-      escrowStatus: "REFUNDED",
-      cancelReason: reason,
-      cancelledBy: cancelledBy,
-      cancelledAt: nowIso,
-      trackingHistory: order.trackingHistory,
-      updatedAt: nowIso,
-    };
-    savePersistentOrdersMeta(metaStore);
 
-    // Auto-restock items
-    if (order.items && Array.isArray(order.items)) {
-      for (const it of order.items) {
-        if (it.productId && it.quantity > 0) {
-          await productRepo.restoreStock(it.productId, it.quantity);
+    for (const target of resolvedTargets) {
+      if (target.escrowStatus === "REFUNDED" && target.cancelReason) {
+        continue;
+      }
+
+      target.paymentStatus = "FAILED";
+      target.escrowStatus = "REFUNDED";
+      target.cancelReason = reason;
+      target.cancelledBy = cancelledBy;
+      target.cancelledAt = nowIso;
+      target.updatedAt = nowIso;
+
+      const cancelCheckpoint: DbTrackingCheckpoint = {
+        id: `chk-${target.id}-cancelled`,
+        orderId: target.id,
+        status: "ORDER_CREATED",
+        title: cancelledBy === "BUYER" ? "Pesanan Dibatalkan Pembeli" : "Pesanan Dibatalkan Penjual",
+        description: `Alasan: ${reason}. Dana escrow telah dikembalikan 100% ke rekening/saldo asal.`,
+        location: "Platform Escrow",
+        timestamp: nowIso,
+        timeFormatted: formatCheckpointTime(now),
+        isCompleted: true,
+      };
+      target.trackingHistory = [...(target.trackingHistory || []), cancelCheckpoint];
+
+      globalOrdersCache.set(target.id, target);
+
+      metaStore[target.id] = {
+        ...(metaStore[target.id] || {}),
+        paymentStatus: "FAILED",
+        escrowStatus: "REFUNDED",
+        cancelReason: reason,
+        cancelledBy,
+        cancelledAt: nowIso,
+        trackingHistory: target.trackingHistory,
+        updatedAt: nowIso,
+      };
+
+      // Auto-restock items per sub-order
+      if (target.items && Array.isArray(target.items)) {
+        for (const it of target.items) {
+          if (it.productId && it.quantity > 0) {
+            await productRepo.restoreStock(it.productId, it.quantity);
+          }
         }
+      }
+
+      // Persist to Supabase Order table
+      try {
+        await supabase
+          .from("Order")
+          .update({ status: "CANCELLED", updatedAt: nowIso })
+          .eq("id", target.id);
+      } catch (e) {
+        console.warn("[cancelOrder] Supabase update warning:", e);
       }
     }
 
-    // Persist to Supabase Order table
-    try {
-      await supabase
-        .from("Order")
-        .update({ status: "CANCELLED", updatedAt: nowIso })
-        .eq("id", order.id);
-    } catch (e) {
-      console.warn("[cancelOrder] Supabase update warning:", e);
-    }
+    savePersistentOrdersMeta(metaStore);
+    const order = (await this.findById(trimmedId)) || resolvedTargets[0];
 
     // Dispatch cancellation notification to buyer
     notificationRepo.create({
@@ -2651,7 +2703,7 @@ export const reviewRepo = {
   },
 
   async create(review: Omit<DbReview, "id" | "createdAt">): Promise<DbReview> {
-    const id = `rev-${Date.now()}-${Math.random().toString(36).substring(7)}`;
+    const id = generateReviewId();
     const now = new Date().toISOString();
 
     const payload = {
@@ -2835,7 +2887,7 @@ export const chatRepo = {
     }
 
     // Create new conversation
-    const id = `conv-${Date.now()}-${Math.random().toString(36).substring(7)}`;
+    const id = generateConversationId();
     const now = new Date().toISOString();
     const newConv: DbChatConversation = {
       id,
@@ -2878,7 +2930,7 @@ export const chatRepo = {
   }): Promise<DbChatMessage> {
     const conversation = await this.getConversationById(params.conversationId);
     const now = new Date().toISOString();
-    const id = `msg-${Date.now()}-${Math.random().toString(36).substring(7)}`;
+    const id = generateMessageId();
 
     const newMsg: DbChatMessage = {
       id,
@@ -3125,7 +3177,7 @@ export const notificationRepo = {
 
   async create(item: Omit<DbNotification, "id" | "createdAt">): Promise<DbNotification> {
     const now = new Date().toISOString();
-    const id = `notif-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+    const id = generateNotificationId();
     const newNotification: DbNotification = {
       ...item,
       id,
@@ -4239,7 +4291,7 @@ export const voucherRepo = {
 
     const now = new Date().toISOString();
     const newVoucher: DbVoucher = {
-      id: `vouch-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      id: generateVoucherId(cleanCode),
       ...data,
       code: cleanCode,
       usedCount: 0,

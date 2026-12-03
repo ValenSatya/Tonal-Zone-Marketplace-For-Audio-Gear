@@ -1,44 +1,38 @@
 import { NextRequest, NextResponse } from "next/server";
 import { userRepo } from "@/lib/supabase-db";
-import { cookies } from "next/headers";
-import { verifySession } from "@/lib/auth/security";
+import { requireAuth } from "@/lib/auth/guard";
 
-async function resolveUserEmail(req: NextRequest, bodyEmail?: string): Promise<string | null> {
-  if (bodyEmail && bodyEmail.trim()) {
-    return bodyEmail.trim().toLowerCase();
-  }
+async function resolveAuthorizedEmail(
+  req: NextRequest,
+  requestedEmail?: string
+): Promise<{ email: string; error?: never } | { email?: never; error: NextResponse }> {
+  const auth = await requireAuth();
+  if (auth.error) return auth;
 
   const { searchParams } = new URL(req.url);
-  const paramEmail = searchParams.get("email");
-  if (paramEmail && paramEmail.trim()) {
-    return paramEmail.trim().toLowerCase();
-  }
+  const paramEmail = searchParams.get("email")?.trim().toLowerCase();
+  const targetEmail = requestedEmail?.trim().toLowerCase() || paramEmail;
 
-  try {
-    const cookieStore = await cookies();
-    const rawSession = cookieStore.get("tonalzone_session")?.value;
-    if (rawSession) {
-      const session = verifySession<{ email?: string }>(rawSession);
-      if (session?.email) {
-        return session.email.trim().toLowerCase();
-      }
+  if (targetEmail && targetEmail !== auth.user.email.toLowerCase()) {
+    if (auth.user.role === "ADMIN") {
+      return { email: targetEmail };
     }
-  } catch {
-    // ignore parse error
+    return {
+      error: NextResponse.json(
+        { success: false, error: "Akses ditolak. Anda hanya dapat mengelola alamat akun Anda sendiri." },
+        { status: 403 }
+      ),
+    };
   }
 
-  return null;
+  return { email: auth.user.email };
 }
 
 export async function GET(req: NextRequest) {
   try {
-    const email = await resolveUserEmail(req);
-    if (!email) {
-      return NextResponse.json(
-        { success: false, error: "Identitas pengguna (email) tidak ditemukan.", addresses: [], defaultAddress: null },
-        { status: 401 }
-      );
-    }
+    const resolved = await resolveAuthorizedEmail(req);
+    if (resolved.error) return resolved.error;
+    const { email } = resolved;
 
     const addresses = await userRepo.getAddresses(email);
     const defaultAddress = await userRepo.getDefaultAddress(email);
@@ -61,14 +55,9 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
-    const email = await resolveUserEmail(req, body.email);
-
-    if (!email) {
-      return NextResponse.json(
-        { success: false, error: "Identitas pengguna (email) diperlukan untuk menyimpan alamat." },
-        { status: 400 }
-      );
-    }
+    const resolved = await resolveAuthorizedEmail(req, body.email);
+    if (resolved.error) return resolved.error;
+    const { email } = resolved;
 
     // Action: Set Default
     if (body.action === "SET_DEFAULT" && body.addressId) {
@@ -128,14 +117,9 @@ export async function DELETE(req: NextRequest) {
     const body = await req.json().catch(() => ({}));
     const { searchParams } = new URL(req.url);
     const addressId = body.addressId || searchParams.get("addressId");
-    const email = await resolveUserEmail(req, body.email);
-
-    if (!email) {
-      return NextResponse.json(
-        { success: false, error: "Identitas pengguna (email) diperlukan." },
-        { status: 400 }
-      );
-    }
+    const resolved = await resolveAuthorizedEmail(req, body.email);
+    if (resolved.error) return resolved.error;
+    const { email } = resolved;
 
     if (!addressId) {
       return NextResponse.json(

@@ -38,7 +38,7 @@ const STORE_PRESETS: Record<string, Partial<StoreMetadata>> = {
     responseRate: "100%",
     description: "Official Flagship Store resmi MOONDROP Indonesia. Menyediakan in-ear monitors reference audiophile, DSP Type-C IEMs, dan aksesoris resmi bergaransi distributor 1 tahun.",
     operationalHours: "Senin – Sabtu (09.00 – 19.00 WIB)",
-    bannerUrl: "https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=1600&q=80",
+    bannerUrl: "/images/collection-hero-bg.jpg",
   },
   "tangzu-audio-official-store": {
     badge: "OFFICIAL_STORE",
@@ -51,7 +51,7 @@ const STORE_PRESETS: Record<string, Partial<StoreMetadata>> = {
     responseRate: "98%",
     description: "Distributor resmi TANGZU Audio. Menghadirkan lini Wan'er S.G, Xuanwu, Fudu, dan eartips Tang Sancai original dengan garansi tukar unit dan jaminan keaslian 100%.",
     operationalHours: "Senin – Minggu (08.30 – 20.00 WIB)",
-    bannerUrl: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=1600&q=80",
+    bannerUrl: "/hero-banner.jpg",
   },
   "sennheiser-official-store": {
     badge: "OFFICIAL_STORE",
@@ -64,7 +64,7 @@ const STORE_PRESETS: Record<string, Partial<StoreMetadata>> = {
     responseRate: "97%",
     description: "Official Store Sennheiser Indonesia. Lini audiophile legendaris IE 200, IE 600, IE 900 dengan 2 tahun garansi resmi Sennheiser Authorized Service Center.",
     operationalHours: "Senin – Jumat (09.00 – 17.00 WIB)",
-    bannerUrl: "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=1600&q=80",
+    bannerUrl: "/hero-blessing-3.jpg",
   },
   "sony-official-store": {
     badge: "OFFICIAL_STORE",
@@ -77,7 +77,7 @@ const STORE_PRESETS: Record<string, Partial<StoreMetadata>> = {
     responseRate: "99%",
     description: "Sony Audio Official Partner Indonesia. Monitor in-ear stage IER-M9, IER-Z1R, dan perlengkapan Hi-Res Audio bergaransi resmi PT Sony Indonesia.",
     operationalHours: "Senin – Sabtu (09.00 – 18.00 WIB)",
-    bannerUrl: "https://images.unsplash.com/photo-1583394838336-acd977736f90?w=1600&q=80",
+    bannerUrl: "/model-iem-untuk-hero.webp",
   },
   "bass-audio-official": {
     badge: "STAR_SELLER",
@@ -90,7 +90,7 @@ const STORE_PRESETS: Record<string, Partial<StoreMetadata>> = {
     responseRate: "96%",
     description: "Spesialis portable audio, IEMs, kabel upgrade, dan DAC/Amp. Kurasi audiophile gear terpercaya dengan pengiriman cepat dan packing aman bubble wrap 4 lapis.",
     operationalHours: "Senin – Sabtu (10.00 – 19.00 WIB)",
-    bannerUrl: "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=1600&q=80",
+    bannerUrl: "/images/collection-hero-bg.jpg",
   },
   "csi-zone": {
     badge: "STAR_SELLER",
@@ -103,7 +103,7 @@ const STORE_PRESETS: Record<string, Partial<StoreMetadata>> = {
     responseRate: "98%",
     description: "CSI Zone Official Surabaya. Toko retail audiophile terpercaya penyedia earphone IEM, DAC/Amp, dan aksesoris audio hi-res terlengkap di Jawa Timur.",
     operationalHours: "Senin – Sabtu (09.30 – 18.30 WIB)",
-    bannerUrl: "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=1600&q=80",
+    bannerUrl: "/hero-banner.jpg",
   },
   "csi-zone-surabaya": {
     badge: "STAR_SELLER",
@@ -116,7 +116,7 @@ const STORE_PRESETS: Record<string, Partial<StoreMetadata>> = {
     responseRate: "98%",
     description: "CSI Zone Official Surabaya. Toko retail audiophile terpercaya penyedia earphone IEM, DAC/Amp, dan aksesoris audio hi-res terlengkap di Jawa Timur.",
     operationalHours: "Senin – Sabtu (09.30 – 18.30 WIB)",
-    bannerUrl: "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=1600&q=80",
+    bannerUrl: "/hero-banner.jpg",
   },
   "tanchjim-official-store": {
     badge: "OFFICIAL_STORE",
@@ -129,7 +129,7 @@ const STORE_PRESETS: Record<string, Partial<StoreMetadata>> = {
     responseRate: "99%",
     description: "Tanchjim Official Store Indonesia. Menyediakan in-ear monitor DMT driver architecture terkemuka (Nora, Bunny, Tanya, Oxygen, Space) dengan garansi resmi 1 tahun.",
     operationalHours: "Senin – Sabtu (09.00 – 18.00 WIB)",
-    bannerUrl: "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=1600&q=80",
+    bannerUrl: "/hero-blessing-3-right.jpg",
   },
 };
 
@@ -158,7 +158,7 @@ export function getStoreMetadata(storeName: string, city?: string): StoreMetadat
       preset.description ||
       `Toko resmi ${storeName} di marketplace TonalZone. Menjual produk in-ear monitor 100% original bergaransi resmi dengan perlindungan rekening bersama TonalZone Escrow.`,
     operationalHours: preset.operationalHours || "Senin – Sabtu (09.00 – 18.00 WIB)",
-    bannerUrl: preset.bannerUrl || "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=1600&q=80",
+    bannerUrl: preset.bannerUrl || "/images/collection-hero-bg.jpg",
     isAuthenticGuarantee: true,
   };
 }

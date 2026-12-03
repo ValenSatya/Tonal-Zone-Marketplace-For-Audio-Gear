@@ -36,19 +36,6 @@ export default function SellerOverviewPage() {
     else setCurrency("IDR");
     if (savedMode) setSellerMode(savedMode);
 
-    if (stored) {
-      try {
-        const u = JSON.parse(stored);
-        setStoreData({
-          storeName: u.storeName || (u.name ? `Toko ${u.name}` : "Toko Saya"),
-          ownerName: u.name || "Alexander Rivera",
-          brandFocus: u.brandFocus || "Katalog Audiophile & Perlengkapan Audio Profesional",
-          status: u.sellerStatus || (u.isSeller ? "APPROVED" : "APPROVED"),
-          storeAvatar: u.storeAvatar || "",
-        });
-      } catch (e) {}
-    }
-
     let storeIdParam = "";
     let emailParam = "";
 
@@ -83,46 +70,47 @@ export default function SellerOverviewPage() {
     if (emailParam) query.set("email", emailParam);
     const queryString = query.toString() ? `?${query.toString()}` : "";
 
-    // Live sync from Seller Orders API
-    try {
-      const ordersRes = await fetch(`/api/seller/orders${queryString}`);
-      if (ordersRes.ok) {
-        const ordersData = await ordersRes.json();
-        if (ordersData && ordersData.success && Array.isArray(ordersData.orders)) {
+    // Fetch Orders, Products, and Payouts concurrently instead of sequential waterfall
+    const [ordersResult, productsResult, payoutsResult] = await Promise.allSettled([
+      fetch(`/api/seller/orders${queryString}`),
+      fetch(`/api/seller/products${queryString}`),
+      fetch(`/api/seller/payouts${queryString}`),
+    ]);
+
+    if (ordersResult.status === "fulfilled" && ordersResult.value.ok) {
+      try {
+        const ordersData = await ordersResult.value.json();
+        if (ordersData?.success && Array.isArray(ordersData.orders)) {
           setStoreOrders(ordersData.orders);
         }
+      } catch (e) {
+        console.warn("Failed to parse live seller orders in overview:", e);
       }
-    } catch (e) {
-      console.warn("Failed to fetch live seller orders in overview:", e);
     }
 
-    // Live sync from Seller Products API
-    try {
-      const prodRes = await fetch(`/api/seller/products${queryString}`);
-      if (prodRes.ok) {
-        const prodData = await prodRes.json();
-        if (prodData && prodData.success && Array.isArray(prodData.products)) {
+    if (productsResult.status === "fulfilled" && productsResult.value.ok) {
+      try {
+        const prodData = await productsResult.value.json();
+        if (prodData?.success && Array.isArray(prodData.products)) {
           setCatalogUnits(prodData.products.length);
         }
+      } catch (e) {
+        console.warn("Failed to parse products count:", e);
       }
-    } catch (e) {
-      console.warn("Failed to fetch products count:", e);
     }
 
-    // Live sync from Seller Payouts API
-    try {
-      const payoutsRes = await fetch(`/api/seller/payouts${queryString}`);
-      if (payoutsRes.ok) {
-        const payoutsData = await payoutsRes.json();
-        if (payoutsData && payoutsData.success) {
+    if (payoutsResult.status === "fulfilled" && payoutsResult.value.ok) {
+      try {
+        const payoutsData = await payoutsResult.value.json();
+        if (payoutsData?.success) {
           const rev = (payoutsData.availableUSD || 0) + (payoutsData.lifetimeUSD || 0);
           setStoreRevenue(rev);
           setEscrowBalance(payoutsData.inEscrowUSD || 0);
           return;
         }
+      } catch (e) {
+        console.warn("Failed to parse live seller payouts in overview:", e);
       }
-    } catch (e) {
-      console.warn("Failed to fetch live seller payouts in overview:", e);
     }
 
     // Fallback to local storage if API is unreachable

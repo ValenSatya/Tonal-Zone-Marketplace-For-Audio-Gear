@@ -1,5 +1,19 @@
 export type UserRole = "BUYER" | "SELLER" | "BRAND" | "ADMIN" | "GUEST";
 
+const EXPLICIT_ADMIN_EMAILS = new Set([
+  "valenandrasatya@gmail.com",
+  "admin@tonalzone.id",
+  ...(process.env.ADMIN_EMAIL_ALLOWLIST || "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean),
+]);
+
+export function isExplicitAdminEmail(email?: string | null): boolean {
+  if (!email) return false;
+  return EXPLICIT_ADMIN_EMAILS.has(email.trim().toLowerCase());
+}
+
 export interface UserSessionPayload {
   id: string;
   email: string;
@@ -58,8 +72,8 @@ export function evaluateRouteAccess(
   const isLoggedIn = Boolean(user && user.id);
   let userRole = user?.role || "GUEST";
 
-  // Automatic Super Admin elevation for owner email
-  if (user?.email && (user.email.toLowerCase().includes("valenandra") || user.email.toLowerCase().includes("admin"))) {
+  // Explicit Super Admin elevation only for allowlisted owner/admin emails
+  if (isExplicitAdminEmail(user?.email)) {
     userRole = "ADMIN";
   }
 

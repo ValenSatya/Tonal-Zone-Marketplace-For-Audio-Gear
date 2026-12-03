@@ -6,6 +6,7 @@ import {
   DbChatConversation,
   DbChatMessage,
 } from "@/lib/supabase-db";
+import { requireAuth } from "@/lib/auth/guard";
 
 /**
  * GET /api/messages
@@ -15,16 +16,43 @@ import {
  *  - storeName: Store Name to fetch conversations for
  */
 export async function GET(request: Request) {
+  const auth = await requireAuth();
+  if (auth.error) return auth.error;
+
   try {
     const { searchParams } = new URL(request.url);
-    const email = searchParams.get("email");
-    const storeId = searchParams.get("storeId");
+    const requestedEmail = searchParams.get("email")?.trim().toLowerCase();
+    const requestedStoreId = searchParams.get("storeId")?.trim();
     const storeName = searchParams.get("storeName");
 
+    let email: string | undefined;
+    let storeId: string | undefined;
+
+    if (auth.user.role === "ADMIN") {
+      email = requestedEmail || undefined;
+      storeId = requestedStoreId || undefined;
+    } else if (requestedStoreId) {
+      if (!auth.user.storeId || requestedStoreId !== auth.user.storeId) {
+        return NextResponse.json(
+          { success: false, error: "Akses ditolak ke pesan toko ini." },
+          { status: 403 }
+        );
+      }
+      storeId = auth.user.storeId;
+    } else {
+      if (requestedEmail && requestedEmail !== auth.user.email.toLowerCase()) {
+        return NextResponse.json(
+          { success: false, error: "Akses ditolak. Anda hanya dapat membaca pesan Anda sendiri." },
+          { status: 403 }
+        );
+      }
+      email = auth.user.email;
+    }
+
     const conversations = await chatRepo.getConversations(
-      email || undefined,
-      storeId || undefined,
-      storeName || undefined
+      email,
+      storeId,
+      auth.user.role === "ADMIN" ? storeName || undefined : undefined
     );
 
     return NextResponse.json({
@@ -59,12 +87,15 @@ export async function GET(request: Request) {
  *  - autoReply?: boolean (generate seller auto-acknowledgment)
  */
 export async function POST(request: Request) {
+  const auth = await requireAuth();
+  if (auth.error) return auth.error;
+
   try {
     const body = await request.json();
     const {
       conversationId,
-      buyerEmail,
-      buyerName = "Audiophile Buyer",
+      buyerEmail: requestedBuyerEmail,
+      buyerName = auth.user.name || "Audiophile Buyer",
       storeId = "store-official",
       storeName = "Official Store",
       storeType,
@@ -75,6 +106,20 @@ export async function POST(request: Request) {
       orderCard,
       autoReply = true,
     } = body;
+
+    const buyerEmail =
+      auth.user.role === "ADMIN"
+        ? (requestedBuyerEmail || auth.user.email)
+        : senderRole === "seller"
+        ? requestedBuyerEmail
+        : auth.user.email;
+
+    if (senderRole === "seller" && auth.user.role !== "ADMIN" && !auth.user.isSeller) {
+      return NextResponse.json(
+        { success: false, error: "Akses ditolak. Hanya seller yang dapat membalas sebagai toko." },
+        { status: 403 }
+      );
+    }
 
     if (!buyerEmail && !conversationId) {
       return NextResponse.json(
@@ -87,6 +132,19 @@ export async function POST(request: Request) {
     let conversation: DbChatConversation | null = null;
     if (conversationId) {
       conversation = await chatRepo.getConversationById(conversationId);
+    }
+
+    if (conversation && auth.user.role !== "ADMIN") {
+      const isParticipant =
+        senderRole === "seller"
+          ? Boolean(auth.user.storeId && conversation.storeId === auth.user.storeId)
+          : conversation.buyerEmail?.toLowerCase() === auth.user.email.toLowerCase();
+      if (!isParticipant) {
+        return NextResponse.json(
+          { success: false, error: "Akses ditolak ke percakapan ini." },
+          { status: 403 }
+        );
+      }
     }
 
     if (!conversation && buyerEmail) {

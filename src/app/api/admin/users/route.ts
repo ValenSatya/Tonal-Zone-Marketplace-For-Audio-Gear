@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { supabase, userRepo } from "@/lib/supabase-db";
+import { requireRole } from "@/lib/auth/guard";
 
 export async function GET() {
+  const auth = await requireRole(["ADMIN"]);
+  if (auth.error) return auth.error;
+
   try {
     const { data: users, error } = await supabase
       .from("User")
@@ -24,6 +28,9 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const auth = await requireRole(["ADMIN"]);
+  if (auth.error) return auth.error;
+
   try {
     const body = await req.json();
     const { email, name, role, location, tuningPreference, status } = body;
@@ -57,6 +64,9 @@ export async function POST(req: Request) {
 }
 
 export async function PUT(req: Request) {
+  const auth = await requireRole(["ADMIN"]);
+  if (auth.error) return auth.error;
+
   try {
     const body = await req.json();
     const { id, email, name, role, location, tuningPreference, status } = body;
@@ -102,6 +112,9 @@ export async function PUT(req: Request) {
 }
 
 export async function DELETE(req: Request) {
+  const auth = await requireRole(["ADMIN"]);
+  if (auth.error) return auth.error;
+
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");

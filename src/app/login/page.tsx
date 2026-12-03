@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import { useLanguage } from "@/context/LanguageContext";
-import { signInUser, resetPasswordDirect } from "@/app/actions/auth";
+import { signInUser, resetPasswordDirect, signInDemoUser } from "@/app/actions/auth";
 import { createClient } from "@/lib/supabase/client";
 import { Eye, EyeOff, CornerDownRight, Sparkles, X, CheckCircle2 } from "lucide-react";
 
@@ -109,23 +109,9 @@ function LoginContent() {
         router.push(redirectUrl);
       }, 350);
     } catch (err: unknown) {
-      // Fallback local session if offline
-      const userObj = {
-        name: loginEmail.split("@")[0] || "Audiophile Member",
-        email: loginEmail,
-        avatar: "/placeholder.svg",
-        role: "VIP AUDIOPHILE",
-        isSeller: false,
-        tuning: "Reference / Neutral",
-        gear: "Moondrop Dawn Pro",
-      };
-      localStorage.setItem("tonalzone_user", JSON.stringify(userObj));
-      setSuccessMessage("Masuk berhasil! Mengalihkan...");
-      window.dispatchEvent(new Event("userLoginChange"));
-
-      setTimeout(() => {
-        router.push(redirectUrl);
-      }, 350);
+      const msg = err instanceof Error ? err.message : "Gagal menghubungi server autentikasi. Silakan coba lagi.";
+      setErrorMessage(msg);
+      setIsSubmitting(false);
     }
   };
 
@@ -154,40 +140,31 @@ function LoginContent() {
     }
   };
 
-  const handleDemoLogin = (role: "buyer" | "seller") => {
+  const handleDemoLogin = async (role: "buyer" | "seller") => {
     setErrorMessage(null);
     setSuccessMessage(null);
+    setIsSubmitting(true);
 
-    const userObj = role === "seller"
-      ? {
-          name: "Soundstage ID",
-          email: "seller@soundstage.id",
-          avatar: "/placeholder.svg",
-          role: "SELLER",
-          isSeller: true,
-          sellerStatus: "APPROVED",
-          tuning: "Harman Target 2019",
-          gear: "Topping DX7 Pro+",
-        }
-      : {
-          name: "Audiophile Member",
-          email: "member@tonalzone.id",
-          avatar: "/placeholder.svg",
-          role: "VIP AUDIOPHILE",
-          isSeller: false,
-          tuning: "Reference / Neutral",
-          gear: "Moondrop Dawn Pro",
-        };
+    try {
+      const res = await signInDemoUser(role);
+      if (!res.success || !res.user) {
+        setErrorMessage(res.error || "Gagal masuk dengan akun demo.");
+        setIsSubmitting(false);
+        return;
+      }
 
-    localStorage.setItem("tonalzone_user", JSON.stringify(userObj));
-    document.cookie = `tonalzone_session=${encodeURIComponent(JSON.stringify(userObj))}; path=/; max-age=604800; SameSite=Lax`;
-    setSuccessMessage(`Masuk sebagai ${role === "seller" ? "Seller Store" : "Audiophile Member"}! Mengalihkan...`);
-    window.dispatchEvent(new Event("userLoginChange"));
+      localStorage.setItem("tonalzone_user", JSON.stringify(res.user));
+      setSuccessMessage(`Masuk sebagai ${role === "seller" ? "Seller Store" : "Audiophile Member"}! Mengalihkan...`);
+      window.dispatchEvent(new Event("userLoginChange"));
 
-    setTimeout(() => {
-      const dest = redirectUrl && redirectUrl !== "/" ? redirectUrl : (role === "seller" ? "/seller" : "/");
-      router.push(dest);
-    }, 350);
+      setTimeout(() => {
+        const dest = redirectUrl && redirectUrl !== "/" ? redirectUrl : (role === "seller" ? "/seller" : "/");
+        router.push(dest);
+      }, 350);
+    } catch {
+      setErrorMessage("Gagal menghubungkan ke server untuk Demo Login.");
+      setIsSubmitting(false);
+    }
   };
 
   return (

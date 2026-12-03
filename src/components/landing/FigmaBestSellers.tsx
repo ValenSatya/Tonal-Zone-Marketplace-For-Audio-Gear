@@ -247,11 +247,11 @@ export default function FigmaBestSellers() {
   const circumference = 2 * Math.PI * ringRadius;
 
   return (
-    <section className="w-full bg-[#030303] py-32 lg:py-40 overflow-hidden select-none">
-      {/* Custom Floating Cursor (Visible on Hover) */}
+    <section className="w-full bg-[#030303] py-16 sm:py-24 lg:py-32 overflow-hidden select-none">
+      {/* Custom Floating Cursor (Desktop Pointer Only) */}
       <div
         ref={cursorRef}
-        className={`fixed top-0 left-0 pointer-events-none z-50 transition-opacity duration-150 ease-out ${
+        className={`hidden lg:block fixed top-0 left-0 pointer-events-none z-50 transition-opacity duration-150 ease-out ${
           isHovered ? "opacity-100" : "opacity-0"
         }`}
         style={{
@@ -320,15 +320,15 @@ export default function FigmaBestSellers() {
         </div>
 
       {/* Section Title: "BEST SELLERS" */}
-      <div className="w-full max-w-[1360px] mx-auto px-5 sm:px-8 lg:px-12 mb-16 lg:mb-20 text-center">
-        <h2 className="font-sans font-semibold text-4xl sm:text-5xl text-white tracking-[2px] leading-none uppercase">
+      <div className="w-full max-w-[1360px] mx-auto px-5 sm:px-8 lg:px-12 mb-10 sm:mb-14 lg:mb-16 text-center">
+        <h2 className="font-sans font-semibold text-3xl sm:text-5xl text-white tracking-[2px] leading-none uppercase">
           {t("landing.bestSellers")}
         </h2>
       </div>
 
       {/* Horizontal Sliding Rail Container */}
       <div
-        className="w-full overflow-hidden cursor-none"
+        className="w-full overflow-hidden cursor-pointer lg:cursor-none"
         onMouseMove={handleMouseMove}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
@@ -371,7 +371,7 @@ export default function FigmaBestSellers() {
                     setCursorDirection("right");
                   }
                 }}
-                className="relative w-[88vw] md:w-[82vw] lg:w-[1180px] h-[520px] sm:h-[600px] lg:h-[671px] bg-[#050505] overflow-hidden group shrink-0"
+                className="relative w-[86vw] md:w-[82vw] lg:w-[1180px] h-[390px] sm:h-[520px] lg:h-[671px] rounded-2xl bg-[#101010] overflow-hidden group shrink-0"
               >
                 {/* Product Banner Image */}
                 <Image
@@ -379,13 +379,13 @@ export default function FigmaBestSellers() {
                   alt={prod.title}
                   fill
                   priority={idx < 2}
-                  sizes="(max-width: 1024px) 88vw, 1180px"
+                  sizes="(max-width: 1024px) 86vw, 1180px"
                   className="object-cover object-center group-hover:scale-105 transition-transform duration-700"
                 />
 
                 {/* Dark gradient overlay for text legibility (Visible when active) */}
                 <div
-                  className={`absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent transition-opacity duration-500 ${
+                  className={`absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent transition-opacity duration-500 ${
                     isActive ? "opacity-100" : "opacity-0"
                   }`}
                 />
@@ -399,19 +399,19 @@ export default function FigmaBestSellers() {
 
                 {/* Overlaid Typography & Button (Slides in smoothly when active) */}
                 <div
-                  className={`absolute inset-0 p-8 sm:p-14 flex flex-col justify-end items-start max-w-xl transition-all duration-700 ${
+                  className={`absolute inset-0 p-6 sm:p-10 lg:p-14 flex flex-col justify-end items-start max-w-xl transition-all duration-700 ${
                     isActive
                       ? "opacity-100 translate-y-0 pointer-events-auto"
                       : "opacity-0 translate-y-6 pointer-events-none"
                   }`}
                 >
                   {/* Heading */}
-                  <h3 className="font-sans font-bold text-4xl sm:text-5xl text-white tracking-[2px] leading-none mb-4 uppercase">
+                  <h3 className="font-sans font-bold text-2xl sm:text-4xl lg:text-5xl text-white tracking-[1.5px] sm:tracking-[2px] leading-tight mb-2.5 sm:mb-4 uppercase">
                     {prod.title}
                   </h3>
 
                   {/* Description */}
-                  <p className="font-sans font-normal text-sm sm:text-base leading-[33px] text-white/90 mb-8 max-w-md line-clamp-3">
+                  <p className="font-sans font-normal text-xs sm:text-base leading-relaxed sm:leading-[30px] text-white/90 mb-5 sm:mb-8 max-w-md line-clamp-2 sm:line-clamp-3">
                     {translatedDesc}
                   </p>
 

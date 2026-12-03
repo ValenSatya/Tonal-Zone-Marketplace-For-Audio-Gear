@@ -1,6 +1,20 @@
 import { prisma } from "./prisma";
 import { serverBroadcastRealtime } from "./server-realtime";
 import { supabase } from "./supabase";
+import {
+  generateUserId,
+  generateAddressId,
+  generateStoreId,
+  generateBrandId,
+  generateCategoryId,
+  generateProductId,
+  generateOrderId,
+  generateReviewId,
+  generateVoucherId,
+  generateNotificationId,
+  generateConversationId,
+  generateMessageId,
+} from "./id-generator";
 
 export { prisma, supabase };
 
@@ -611,7 +625,7 @@ export const userRepo = {
     const cleanEmail = user.email.trim().toLowerCase();
     const existing = await this.findByEmail(cleanEmail);
 
-    const userId = user.id || existing?.id || `usr-${Date.now()}-${Math.random().toString(36).substring(7)}`;
+    const userId = user.id || existing?.id || generateUserId(user.name || cleanEmail);
     const roleVal = user.role ?? existing?.role ?? (cleanEmail.includes("admin") ? "ADMIN" : "BUYER");
 
     const record = await prisma.user.upsert({
@@ -756,7 +770,7 @@ export const userRepo = {
     const currentAddresses = await this.getAddresses(user.id);
     const isFirst = currentAddresses.length === 0;
     const shouldBeDefault = address.isDefault !== undefined ? address.isDefault : isFirst;
-    const addressId = address.id || `addr-${Date.now()}-${Math.random().toString(36).substring(7)}`;
+    const addressId = address.id || generateAddressId();
 
     if (shouldBeDefault) {
       await prisma.userAddress.updateMany({
@@ -901,7 +915,7 @@ export const storeRepo = {
   }): Promise<DbStore> {
     const created = await prisma.store.create({
       data: {
-        id: store.id || `store-${Date.now()}-${Math.random().toString(36).substring(7)}`,
+        id: store.id || generateStoreId(store.storeName),
         userId: store.userId,
         storeName: store.storeName,
         description: store.description || "",
@@ -960,7 +974,7 @@ export const brandRepo = {
 
     const brand = await prisma.brand.create({
       data: {
-        id: `brd-${cleanName.toLowerCase().replace(/[^a-z0-9]/g, "") || Date.now()}`,
+        id: generateBrandId(cleanName),
         name: cleanName,
         logo: logo || null,
         country: country || "Global",
@@ -993,7 +1007,7 @@ export const categoryRepo = {
 
     const cat = await prisma.category.create({
       data: {
-        id: `cat-${cleanName.toLowerCase().replace(/[^a-z0-9]/g, "-") || Date.now()}`,
+        id: generateCategoryId(cleanName),
         name: cleanName,
         slug: slug || cleanName.toLowerCase().replace(/[^a-z0-9]/g, "-"),
         description: description || `Audiophile ${cleanName.toLowerCase()} equipment.`,
@@ -1032,7 +1046,7 @@ export const productRepo = {
     variants?: any;
     colors?: any;
   }): Promise<DbProduct | null> {
-    const pId = product.id || `prod-${Date.now()}-${Math.random().toString(36).substring(7)}`;
+    const pId = product.id || generateProductId(product.name);
     const imagesList = product.images || ["/model-iem-untuk-hero.webp"];
 
     const created = await prisma.product.create({
@@ -1459,7 +1473,7 @@ export const orderRepo = {
     platformFee?: number;
     platformCommissionRate?: number;
   }): Promise<DbOrder> {
-    const orderId = order.id || `ORD-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
+    const orderId = order.id || generateOrderId();
 
     const initialCheckpoints =
       order.trackingHistory && order.trackingHistory.length > 0
@@ -2315,7 +2329,7 @@ export const reviewRepo = {
     storeId?: string;
     storeName?: string;
   }): Promise<DbReview> {
-    const revId = review.id || `rev-${Date.now()}-${Math.random().toString(36).substring(7)}`;
+    const revId = review.id || generateReviewId();
 
     const created = await prisma.review.create({
       data: {
@@ -2437,7 +2451,7 @@ export const voucherRepo = {
     expiryDate: string;
     isActive?: boolean;
   }): Promise<DbVoucher> {
-    const vId = voucher.id || `vouch-${Date.now()}-${Math.random().toString(36).substring(7)}`;
+    const vId = voucher.id || generateVoucherId(voucher.code);
 
     const created = await prisma.voucher.create({
       data: {
@@ -2588,7 +2602,7 @@ export const notificationRepo = {
     unread?: boolean;
     meta?: any;
   }): Promise<DbNotification> {
-    const nId = notif.id || `notif-${Date.now()}-${Math.random().toString(36).substring(7)}`;
+    const nId = notif.id || generateNotificationId();
 
     const created = await prisma.notification.create({
       data: {
@@ -2733,7 +2747,7 @@ export const chatRepo = {
     if (!conv) {
       conv = await prisma.conversation.create({
         data: {
-          id: `conv-${Date.now()}-${Math.random().toString(36).substring(7)}`,
+          id: generateConversationId(),
           buyerEmail,
           buyerName: data.buyerName,
           storeId: data.storeId,
@@ -2763,7 +2777,7 @@ export const chatRepo = {
     productCard?: any;
     orderCard?: any;
   }): Promise<DbChatMessage> {
-    const msgId = `msg-${Date.now()}-${Math.random().toString(36).substring(7)}`;
+    const msgId = generateMessageId();
     const senderEmail = data.senderEmail || (data.senderRole === "seller" ? "seller@tonalzone.id" : "buyer@tonalzone.id");
 
     const created = await prisma.chatMessage.create({

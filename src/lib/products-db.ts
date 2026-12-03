@@ -112,6 +112,130 @@ export function extractSpecsFromDescription(rawDesc?: string | null): {
   return { cleanDescription: rawDesc, specs: {} };
 }
 
+
+const DEAD_IMAGE_PATTERNS = [
+  "cn.cdn.moondroplab.com",
+  "images.unsplash.com",
+  "DSCF4788_grande.png",
+  "airpods-pro-2-witb-202409",
+  "4_34cb8892-8086-4556-9a2c-c51d6c8dfd82.png",
+  "5_ecb7b415-4121-4f11-a8b4-0230f65ba3e4.jpg",
+];
+
+/**
+ * Checks whether an image URL is syntactically valid and not on a known dead/placeholder host.
+ */
+export function isValidImageUrl(url?: unknown): url is string {
+  if (typeof url !== "string") return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (
+    !trimmed.startsWith("http://") &&
+    !trimmed.startsWith("https://") &&
+    !trimmed.startsWith("/") &&
+    !trimmed.startsWith("data:")
+  ) {
+    return false;
+  }
+  return !DEAD_IMAGE_PATTERNS.some((pattern) => trimmed.includes(pattern));
+}
+
+/**
+ * Normalizes product image lists from array, JSON string, or single URL string,
+ * filtering out dead/placeholder URLs and duplicates.
+ */
+export function parseImagesField(rawImages: unknown, fallbackImage?: unknown): string[] {
+  let list: unknown[] = [];
+  if (Array.isArray(rawImages)) {
+    list = rawImages;
+  } else if (typeof rawImages === "string") {
+    const trimmed = rawImages.trim();
+    if (trimmed.startsWith("[")) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) list = parsed;
+      } catch {}
+    } else if (trimmed) {
+      list = [trimmed];
+    }
+  }
+
+  if (fallbackImage && typeof fallbackImage === "string") {
+    list = [...list, fallbackImage];
+  }
+
+  const valid: string[] = [];
+  for (const item of list) {
+    if (isValidImageUrl(item)) {
+      const clean = item.trim();
+      if (!valid.includes(clean)) valid.push(clean);
+    }
+  }
+  return valid;
+}
+
+/**
+ * Checks if a product has authentic non-placeholder imagery (handles both array and JSON string).
+ */
+export function isAuthenticProduct(product?: Partial<CatalogProduct> | Record<string, any> | null): boolean {
+  if (!product) return false;
+  const validImgs = parseImagesField(product.images, product.image);
+  return validImgs.length > 0;
+}
+
+/**
+ * Normalizes an identifier or product title into a canonical search key.
+ * Converts Roman numerals (iii -> 3, ii -> 2, iv -> 4) and removes special characters.
+ */
+export function normalizeSearchKey(str?: string | null): string {
+  if (!str) return "";
+  return str
+    .toLowerCase()
+    .trim()
+    .replace(/\biii\b/g, "3")
+    .replace(/\bii\b/g, "2")
+    .replace(/\biv\b/g, "4")
+    .replace(/[^a-z0-9]/g, "");
+}
+
+/**
+ * Checks if a brand or product belongs to Moondrop.
+ * Eliminates repetitive uppercase checks across database queries.
+ */
+export function isMoondropBrand(
+  brandName?: string | null,
+  productName?: string | null,
+  fallbackBrand?: string | null
+): boolean {
+  const b = (brandName || "").toUpperCase();
+  const n = (productName || "").toUpperCase();
+  const fb = (fallbackBrand || "").toUpperCase();
+  return b.includes("MOONDROP") || n.includes("MOONDROP") || fb.includes("MOONDROP");
+}
+
+/**
+ * Unified identity matcher for catalog products.
+ * Handles exact ID, normalized alias, sibling offers, and partial token matches.
+ */
+export function matchesProductIdentity(
+  p: CatalogProduct,
+  targetId: string,
+  targetNorm: string
+): boolean {
+  if (p.id === targetId) return true;
+  const pNorm = normalizeSearchKey(p.id);
+  if (pNorm === targetNorm) return true;
+  if (p.siblingProductIds?.includes(targetId)) return true;
+  if (p.sellerOffers?.some((o) => o.productId === targetId || o.id === targetId)) return true;
+  if (targetNorm.length >= 3) {
+    const pNameNorm = normalizeSearchKey(p.name);
+    if (pNorm.includes(targetNorm) || targetNorm.includes(pNorm) || pNameNorm.includes(targetNorm)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export const PRODUCT_SPECS_MAP: Record<string, Partial<CatalogProduct>> = {
   "prod-waner-sg2": {
     driverType: "10mm PET Diaphragm Dual-Cavity Dynamic Driver with N52 Neodymium Magnets",
@@ -663,17 +787,9 @@ export function resolveOfflineImage(
   name?: string,
   id?: string
 ): string {
-  // If already a valid URL (remote http/https link from Supabase or local /path), preserve it directly!
-  if (url && typeof url === "string" && url.trim().length > 0) {
-    const trimmed = url.trim();
-    if (
-      trimmed.startsWith("http://") ||
-      trimmed.startsWith("https://") ||
-      trimmed.startsWith("/") ||
-      trimmed.startsWith("data:")
-    ) {
-      return trimmed;
-    }
+  // Preserve valid, reachable URLs directly; fall back locally for missing or known-dead URLs
+  if (isValidImageUrl(url)) {
+    return url.trim();
   }
 
   const n = (name || id || "").toLowerCase();
@@ -740,29 +856,13 @@ export function resolveOfflineImages(
   name?: string,
   id?: string
 ): string[] {
-  const result: string[] = [];
-
-  if (Array.isArray(images)) {
-    for (const img of images) {
-      if (typeof img === "string" && img.trim().length > 0) {
-        const trimmed = img.trim();
-        if (
-          trimmed.startsWith("http://") ||
-          trimmed.startsWith("https://") ||
-          trimmed.startsWith("/") ||
-          trimmed.startsWith("data:")
-        ) {
-          if (!result.includes(trimmed)) result.push(trimmed);
-        }
-      }
-    }
-  }
+  const result = parseImagesField(images);
 
   if (result.length > 0) {
     return result;
   }
 
-  // Only if no images exist at all, provide a single clean fallback
+  // Only if no valid images exist at all, provide a single clean fallback
   const primary = resolveOfflineImage(undefined, category, name, id);
   return [primary];
 }
@@ -929,7 +1029,6 @@ export const FALLBACK_CATALOG: CatalogProduct[] = [
     description: "Generasi kedua dari seri legendaris Aria. Moondrop Aria 2 mengadopsi struktur dynamic driver paten terbaru dengan diafragma komposit kubah keramik TiN, housing CNC zinc alloy berkualiatas tinggi, nozzle kuningan yang dapat diganti, serta kabel hybrid modular 3.5mm dan 4.4mm seimbang bawaan.",
     images: [
       "https://cdn.shopify.com/s/files/1/0153/8863/files/Headphone-Zone-Moondrop-Aria2-Gallary-01.jpg",
-      "https://cn.cdn.moondroplab.com/627128d862c9a44234848dda/6540a32b1b300656259455e3_ARIA2.jpg",
       "https://www.linsoul.com/cdn/shop/files/PHI_5184.jpg",
     ],
     image: "https://cdn.shopify.com/s/files/1/0153/8863/files/Headphone-Zone-Moondrop-Aria2-Gallary-01.jpg",
@@ -1027,7 +1126,7 @@ export const FALLBACK_CATALOG: CatalogProduct[] = [
     storeName: "CSI Zone",
     storeCity: "Surabaya",
     description: "Ultra-high-end flagship acoustic monitor named after the mythical well of wisdom. Multi-driver electrostatic hybrid architecture in an artisan resin cavity for transcendent resolution, expansive 3D stage depth, and sublime tonal neutrality.",
-    images: ["https://kineraaudio.com/cdn/shop/files/DSCF4788_shopify.jpg?v=1784182557&width=1400", "https://kineraaudio.com/cdn/shop/files/DSCF4788_grande.png?v=1734680879", "/figma/prod-mimisbrunnr.png"],
+    images: ["https://kineraaudio.com/cdn/shop/files/DSCF4788_shopify.jpg?v=1784182557&width=1400", "/figma/prod-mimisbrunnr.png"],
     image: "https://kineraaudio.com/cdn/shop/files/DSCF4788_shopify.jpg?v=1784182557&width=1400",
     rating: 5.0,
     reviews: 34,
@@ -1188,314 +1287,6 @@ export const FALLBACK_CATALOG: CatalogProduct[] = [
     squiglinkUrl: "https://crinacle.com/graphs/iems/graphtool/?share=Blessing_3",
   },
   {
-    id: "prod-ier-z1r",
-    name: "Sony IER-Z1R",
-    price: 1699,
-    stock: 8,
-    experienceLevel: "FLAGSHIP",
-    soundSignature: "WARM",
-    category: "IN-EAR MONITORS",
-    brand: "SONY",
-    storeName: "Sony Official Store",
-    storeCity: "Jakarta Selatan",
-    description: "Flagship HD Hybrid driver system engineered with magnesium alloy and zirconium housing for unmatched soundstage depth and bass authority.",
-    images: ["https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800"],
-    image: "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800",
-    rating: 4.9,
-    reviews: 64,
-    inStock: true,
-    preOrder: false,
-  },
-  {
-    id: "prod-ier-m9",
-    name: "Sony IER-M9",
-    price: 999,
-    stock: 12,
-    experienceLevel: "ENTHUSIAST",
-    soundSignature: "NEUTRAL",
-    category: "IN-EAR MONITORS",
-    brand: "SONY",
-    storeName: "Sony Official Store",
-    storeCity: "Jakarta Selatan",
-    description: "5x Balanced Armature stage monitor with magnesium inner housing and integrated audio grade film capacitors.",
-    images: ["https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=800"],
-    image: "https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=800",
-    rating: 4.8,
-    reviews: 52,
-    badge: "Best Seller",
-    inStock: true,
-    preOrder: false,
-  },
-  {
-    id: "prod-monarch-mk3",
-    name: "Thieaudio Monarch MKIII",
-    price: 999,
-    stock: 15,
-    experienceLevel: "FLAGSHIP",
-    soundSignature: "NEUTRAL",
-    category: "IN-EAR MONITORS",
-    brand: "THIEAUDIO",
-    storeName: "Thieaudio Official Store",
-    storeCity: "Jakarta Pusat",
-    description: "2DD + 6BA + 2EST tribrid system with IMPACT2 isobaric subwoofer for reference analytical monitoring.",
-    images: ["https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800"],
-    image: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800",
-    rating: 4.9,
-    reviews: 78,
-    badge: "Top Rated",
-    inStock: true,
-    preOrder: false,
-  },
-  {
-    id: "prod-nanna-2",
-    name: "Kinera Imperial Nanna",
-    price: 949,
-    stock: 6,
-    experienceLevel: "FLAGSHIP",
-    soundSignature: "WARM",
-    category: "IN-EAR MONITORS",
-    brand: "KINERA",
-    storeName: "Kinera Audio Official",
-    storeCity: "Surabaya",
-    description: "Electrostatic hybrid flagship IEM featuring Sonion EST drivers and custom hand-painted resin shells.",
-    images: ["https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800"],
-    image: "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800",
-    rating: 5.0,
-    reviews: 45,
-    inStock: true,
-    preOrder: false,
-  },
-  {
-    id: "prod-ie600",
-    name: "Sennheiser IE 600",
-    price: 699,
-    stock: 10,
-    experienceLevel: "ENTHUSIAST",
-    soundSignature: "V_SHAPE",
-    category: "IN-EAR MONITORS",
-    brand: "SENNHEISER",
-    storeName: "Sennheiser Official Store",
-    storeCity: "Jakarta Selatan",
-    description: "3D-printed AMLOY-ZR01 amorphous zirconium housing with 7mm TrueResponse transducer.",
-    images: ["https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=800"],
-    image: "https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=800",
-    rating: 4.7,
-    reviews: 94,
-    badge: "Best Seller",
-    inStock: true,
-    preOrder: false,
-  },
-  {
-    id: "prod-variations",
-    name: "Moondrop Variations",
-    price: 520,
-    stock: 14,
-    experienceLevel: "ENTHUSIAST",
-    soundSignature: "NEUTRAL",
-    category: "IN-EAR MONITORS",
-    brand: "MOONDROP",
-    storeName: "Moondrop Official Store",
-    storeCity: "Bandung",
-    description: "1DD + 2BA + 2EST electrostatic hybrid acoustic system tuned precisely to the VDSF target curve.",
-    images: ["https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800"],
-    image: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800",
-    rating: 4.8,
-    reviews: 112,
-    inStock: true,
-    preOrder: false,
-  },
-  {
-    id: "prod-u12t",
-    name: "64 Audio U12t",
-    price: 1999,
-    stock: 5,
-    experienceLevel: "FLAGSHIP",
-    soundSignature: "NEUTRAL",
-    category: "IN-EAR MONITORS",
-    brand: "64 AUDIO",
-    storeName: "Bass Audio Official",
-    storeCity: "Jakarta Barat",
-    description: "12 Balanced Armature drivers featuring tia tubeless technology and apex pressure-relieving modules.",
-    images: ["https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800"],
-    image: "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800",
-    rating: 5.0,
-    reviews: 82,
-    inStock: true,
-    preOrder: false,
-  },
-  {
-    id: "prod-ie900",
-    name: "Sennheiser IE 900",
-    price: 1299,
-    stock: 7,
-    experienceLevel: "FLAGSHIP",
-    soundSignature: "V_SHAPE",
-    category: "IN-EAR MONITORS",
-    brand: "SENNHEISER",
-    storeName: "Bass Audio Official",
-    storeCity: "Jakarta Barat",
-    description: "Precision-milled aluminum chassis with X3R triple-resonator chamber and 7mm TrueResponse driver.",
-    images: ["https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=800"],
-    image: "https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=800",
-    rating: 4.9,
-    reviews: 128,
-    inStock: true,
-    preOrder: false,
-  },
-  {
-    id: "prod-ares-s",
-    name: "Effect Audio Ares S",
-    price: 179,
-    stock: 25,
-    experienceLevel: "INTERMEDIATE",
-    soundSignature: "WARM",
-    category: "ACCESSORIES",
-    brand: "EFFECT AUDIO",
-    storeName: "Effect Audio Official Store",
-    storeCity: "Jakarta Pusat",
-    description: "Premium UP-OCC Pure Copper Litz wire with ConX interchangeable connector system.",
-    images: ["https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800"],
-    image: "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800",
-    rating: 4.7,
-    reviews: 67,
-    inStock: true,
-    preOrder: false,
-  },
-  {
-    id: "prod-mojo2",
-    name: "Chord Mojo 2",
-    price: 775,
-    stock: 9,
-    experienceLevel: "ENTHUSIAST",
-    soundSignature: "NEUTRAL",
-    category: "DAC/AMP",
-    brand: "CHORD AUDIO",
-    storeName: "Bass Audio Official",
-    storeCity: "Jakarta Barat",
-    description: "Custom FPGA-based DAC with lossless Ultra-HD DSP and dual 3.5mm headphone outputs.",
-    images: ["https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=800"],
-    image: "https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=800",
-    rating: 4.9,
-    reviews: 89,
-    inStock: true,
-    preOrder: false,
-  },
-  {
-    id: "prod-solaris",
-    name: "Campfire Audio Solaris",
-    price: 2670,
-    stock: 4,
-    experienceLevel: "FLAGSHIP",
-    soundSignature: "V_SHAPE",
-    category: "IN-EAR MONITORS",
-    brand: "CAMPFIRE AUDIO",
-    storeName: "Bass Audio Official",
-    storeCity: "Jakarta Barat",
-    description: "Precision-machined stainless steel housing with brass accents and 3 custom dual-diaphragm balanced armatures.",
-    images: ["https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800"],
-    image: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800",
-    rating: 4.8,
-    reviews: 31,
-    inStock: true,
-    preOrder: false,
-  },
-  {
-    id: "prod-diva",
-    name: "Elysian Acoustic Diva",
-    price: 1599,
-    stock: 6,
-    experienceLevel: "FLAGSHIP",
-    soundSignature: "WARM",
-    category: "IN-EAR MONITORS",
-    brand: "ELYSIAN",
-    storeName: "Elysian Acoustic Official",
-    storeCity: "Jakarta Pusat",
-    description: "6 Balanced Armature drivers with 3-way rotary bass switch and custom acoustic chamber.",
-    images: ["https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800"],
-    image: "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800",
-    rating: 5.0,
-    reviews: 42,
-    inStock: true,
-    preOrder: false,
-  },
-  {
-    id: "prod-maestro-mini",
-    name: "FatFreq Maestro Mini",
-    price: 429,
-    stock: 11,
-    experienceLevel: "INTERMEDIATE",
-    soundSignature: "BASSHEAD",
-    category: "IN-EAR MONITORS",
-    brand: "FATFREQ",
-    storeName: "Bass Audio Official",
-    storeCity: "Jakarta Barat",
-    description: "Patented Bass Cannon technology providing +20dB sub-bass shelf below 200Hz without muddying mid frequencies.",
-    images: ["https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=800"],
-    image: "https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=800",
-    rating: 4.9,
-    reviews: 73,
-    inStock: true,
-    preOrder: false,
-  },
-  {
-    id: "prod-quintet",
-    name: "Kiwi Ears Quintet",
-    price: 219,
-    stock: 18,
-    experienceLevel: "INTERMEDIATE",
-    soundSignature: "BRIGHT",
-    category: "IN-EAR MONITORS",
-    brand: "KIWI EARS",
-    storeName: "CSI Zone",
-    storeCity: "Surabaya",
-    description: "Quadbrid design with 1 DLC Dynamic Driver, 2 Balanced Armatures, 1 Planar Magnetic Driver, and 1 PZT conductor.",
-    images: ["https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800"],
-    image: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800",
-    rating: 4.7,
-    reviews: 65,
-    inStock: true,
-    preOrder: false,
-  },
-  {
-    id: "prod-ea1000",
-    name: "Simgot EA1000 Fermat",
-    price: 219,
-    stock: 16,
-    experienceLevel: "INTERMEDIATE",
-    soundSignature: "BRIGHT",
-    category: "IN-EAR MONITORS",
-    brand: "SIMGOT",
-    storeName: "CSI Zone",
-    storeCity: "Surabaya",
-    description: "Dual-magnetic dual-cavity dynamic driver with 1PR passive radiator for acoustic resonance optimization.",
-    images: ["https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800"],
-    image: "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800",
-    rating: 4.8,
-    reviews: 84,
-    badge: "New Arrival",
-    inStock: true,
-    preOrder: false,
-  },
-  {
-    id: "prod-s12pro",
-    name: "Letshuoer S12 Pro",
-    price: 135,
-    stock: 22,
-    experienceLevel: "BEGINNER",
-    soundSignature: "V_SHAPE",
-    category: "IN-EAR MONITORS",
-    brand: "LETSHUOER",
-    storeName: "CSI Zone",
-    storeCity: "Surabaya",
-    description: "14.8mm custom planar magnetic driver with modular cable system (2.5mm / 3.5mm / 4.4mm).",
-    images: ["https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=800"],
-    image: "https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=800",
-    rating: 4.8,
-    reviews: 138,
-    inStock: true,
-    preOrder: false,
-  },
-  {
     id: "prod-waner",
     name: "Tangzu Wan'er S.G",
     price: 22,
@@ -1514,125 +1305,6 @@ export const FALLBACK_CATALOG: CatalogProduct[] = [
     inStock: true,
     preOrder: false,
   },
-  {
-    id: "prod-nezha",
-    name: "Tangzu Nezha",
-    price: 399,
-    stock: 12,
-    experienceLevel: "FLAGSHIP",
-    soundSignature: "NEUTRAL",
-    category: "IN-EAR MONITORS",
-    brand: "TANGZU",
-    storeName: "TANGZU Audio Official Store",
-    storeCity: "Jakarta Selatan",
-    description: "Tribrid architecture with electro-piezoelectric supertweeter and layered resin acoustic chamber.",
-    images: ["https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800"],
-    image: "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800",
-    rating: 4.9,
-    reviews: 58,
-    inStock: true,
-    preOrder: false,
-  },
-  {
-    id: "prod-zetian-wu",
-    name: "Tangzu Zetian Wu",
-    price: 199,
-    stock: 18,
-    experienceLevel: "ENTHUSIAST",
-    soundSignature: "WARM",
-    category: "IN-EAR MONITORS",
-    brand: "TANGZU",
-    storeName: "TANGZU Audio Official Store",
-    storeCity: "Jakarta Selatan",
-    description: "14.5mm planar magnetic transducer in full CNC aluminum housing, tuned in collaboration with HBB.",
-    images: ["https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=800"],
-    image: "https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=800",
-    rating: 4.8,
-    reviews: 142,
-    inStock: true,
-    preOrder: false,
-  },
-  {
-    id: "prod-shimin-li",
-    name: "Tangzu Shimin Li",
-    price: 35,
-    stock: 25,
-    experienceLevel: "BEGINNER",
-    soundSignature: "V_SHAPE",
-    category: "IN-EAR MONITORS",
-    brand: "TANGZU",
-    storeName: "TANGZU Audio Official Store",
-    storeCity: "Jakarta Selatan",
-    description: "10mm N52 dynamic driver with dual cavity acoustic tuning and aviation-grade zinc alloy faceplates.",
-    images: ["https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800"],
-    image: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800",
-    rating: 4.6,
-    reviews: 89,
-    inStock: true,
-    preOrder: false,
-  },
-  {
-    id: "prod-arya",
-    name: "HiFiMAN Arya Stealth",
-    price: 999,
-    stock: 8,
-    experienceLevel: "ENTHUSIAST",
-    soundSignature: "NEUTRAL",
-    category: "HEADPHONE",
-    brand: "HIFIMAN",
-    storeName: "HiFiMAN Official Store",
-    storeCity: "Jakarta Pusat",
-    description: "Acoustically invisible stealth magnets with nanometer thickness diaphragm for holographic soundstage.",
-    images: ["https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800"],
-    image: "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800",
-    rating: 4.9,
-    reviews: 86,
-    inStock: true,
-    preOrder: false,
-  },
-  {
-    id: "prod-hd800s",
-    name: "Sennheiser HD 800 S",
-    price: 1799,
-    stock: 5,
-    experienceLevel: "FLAGSHIP",
-    soundSignature: "NEUTRAL",
-    category: "HEADPHONE",
-    brand: "SENNHEISER",
-    storeName: "Sennheiser Official Store",
-    storeCity: "Jakarta Selatan",
-    description: "56mm Ring Radiator transducer with patented absorber technology for uncompressed acoustic staging.",
-    images: ["https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=800"],
-    image: "https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=800",
-    rating: 5.0,
-    reviews: 79,
-    inStock: true,
-    preOrder: false,
-  },
-  {
-    id: "apple-airpods-max",
-    name: "Apple AirPods Max",
-    price: 549,
-    stock: 12,
-    experienceLevel: "INTERMEDIATE",
-    soundSignature: "NEUTRAL",
-    category: "HEADPHONES",
-    brand: "APPLE",
-    storeName: "Apple Official Store",
-    storeCity: "Jakarta Pusat",
-    description: "Computational audiophile over-ear headphones with custom acoustic design, Dual H1 chips, spatial audio, and premium stainless steel chassis.",
-    images: [
-      "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800",
-      "https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=800"
-    ],
-    image: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800",
-    rating: 4.8,
-    reviews: 135,
-    inStock: true,
-    preOrder: false,
-    cableTermination: "Bluetooth 5.0 / AAC Wireless",
-  },
-  // --- NEW 20 DIVERSE & TWS PRODUCTS ---
   {
     id: "prod-wf1000xm5",
     name: "Sony WF-1000XM5",
@@ -1670,8 +1342,7 @@ export const FALLBACK_CATALOG: CatalogProduct[] = [
     description: "13mm Titanium dome dynamic driver with VDSF Target curve calibration, transparent mechanical case design, and 55ms low latency mode.",
     images: [
       "/images/transparent/space-travel-transparent.png",
-      "https://cn.cdn.moondroplab.com/627128d862c9a44234848dda/67b84288d5945b9b15ec7746_64c1d6555e63a23d3f3b35da_SPACETRAVEL.jpeg",
-      "https://cn.cdn.moondroplab.com/627128d862c9a44234848dda/6875c15aeaaf13e443d94f7a_SPACETRAVEL2.jpg"
+      "/images/space-travel-raw.jpg"
     ],
     image: "/images/transparent/space-travel-transparent.png",
     rating: 4.7,
@@ -1699,215 +1370,6 @@ export const FALLBACK_CATALOG: CatalogProduct[] = [
     image: "https://store.storeimages.cdn-apple.com/4982/as-images.apple.com/is/MTJV3?wid=1144&hei=1144&fmt=jpeg&qlt=90",
     rating: 4.8,
     reviews: 420,
-    inStock: true,
-    preOrder: false,
-  },
-  {
-    id: "prod-eah-az80",
-    name: "Technics EAH-AZ80",
-    price: 299,
-    stock: 14,
-    experienceLevel: "INTERMEDIATE",
-    soundSignature: "WARM",
-    category: "TWS / WIRELESS",
-    brand: "TECHNICS",
-    storeName: "Bass Audio Official",
-    storeCity: "Jakarta Barat",
-    description: "10mm free-edge aluminum diaphragm with acoustic control chamber, industry-first 3-device multipoint pairing, and LDAC wireless audio.",
-    images: ["https://images.unsplash.com/photo-1590658002970-d603a11dfb25?auto=format&fit=crop&w=800&q=80"],
-    image: "https://images.unsplash.com/photo-1590658002970-d603a11dfb25?auto=format&fit=crop&w=800&q=80",
-    rating: 4.9,
-    reviews: 86,
-    inStock: true,
-    preOrder: false,
-  },
-  {
-    id: "prod-wh1000xm5",
-    name: "Sony WH-1000XM5",
-    price: 399,
-    stock: 20,
-    experienceLevel: "INTERMEDIATE",
-    soundSignature: "WARM",
-    category: "HEADPHONE",
-    brand: "SONY",
-    storeName: "Sony Official Store",
-    storeCity: "Jakarta Selatan",
-    description: "Integrated Processor V1 and HD Noise Canceling Processor QN1 controlling 8 microphones with carbon fiber 30mm precision drivers.",
-    images: ["https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=800&q=80"],
-    image: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=800&q=80",
-    rating: 4.9,
-    reviews: 240,
-    inStock: true,
-    preOrder: false,
-  },
-  {
-    id: "prod-focal-bathys",
-    name: "Focal Bathys",
-    price: 699,
-    stock: 7,
-    experienceLevel: "ENTHUSIAST",
-    soundSignature: "NEUTRAL",
-    category: "HEADPHONE",
-    brand: "FOCAL",
-    storeName: "Focal Official Store",
-    storeCity: "Jakarta Pusat",
-    description: "Made in France Aluminum/Magnesium M-dome speaker drivers with integrated USB-DAC mode supporting native 24-bit/192kHz high-resolution audio.",
-    images: ["https://images.unsplash.com/photo-1583394838336-acd977736f90?auto=format&fit=crop&w=800&q=80"],
-    image: "https://images.unsplash.com/photo-1583394838336-acd977736f90?auto=format&fit=crop&w=800&q=80",
-    rating: 4.9,
-    reviews: 62,
-    inStock: true,
-    preOrder: false,
-  },
-  {
-    id: "prod-m50x-bt2",
-    name: "Audio-Technica M50xBT2",
-    price: 199,
-    stock: 22,
-    experienceLevel: "BEGINNER",
-    soundSignature: "V_SHAPE",
-    category: "HEADPHONE",
-    brand: "AUDIO-TECHNICA",
-    storeName: "CSI Zone",
-    storeCity: "Surabaya",
-    description: "Legendary M50x sonic signature with 45mm large-aperture drivers, dedicated AK4331 audio DAC, low latency mode, and 50-hour battery life.",
-    images: ["https://images.unsplash.com/photo-1546435770-a3e426bf472b?auto=format&fit=crop&w=800&q=80"],
-    image: "https://images.unsplash.com/photo-1546435770-a3e426bf472b?auto=format&fit=crop&w=800&q=80",
-    rating: 4.8,
-    reviews: 175,
-    inStock: true,
-    preOrder: false,
-  },
-  {
-    id: "prod-meze-109pro",
-    name: "Meze 109 PRO",
-    price: 799,
-    stock: 6,
-    experienceLevel: "ENTHUSIAST",
-    soundSignature: "WARM",
-    category: "HEADPHONE",
-    brand: "MEZE AUDIO",
-    storeName: "Bass Audio Official",
-    storeCity: "Jakarta Barat",
-    description: "50mm dynamic driver with Beryllium-coated polymer dome and carbon fiber cellulose composite, housed in sustainably harvested Black Walnut earcups.",
-    images: ["https://images.unsplash.com/photo-1577174881658-0f30ed549adc?auto=format&fit=crop&w=800&q=80"],
-    image: "https://images.unsplash.com/photo-1577174881658-0f30ed549adc?auto=format&fit=crop&w=800&q=80",
-    rating: 5.0,
-    reviews: 58,
-    inStock: true,
-    preOrder: false,
-  },
-  {
-    id: "prod-fiio-btr7",
-    name: "FiiO BTR7",
-    price: 199,
-    stock: 20,
-    experienceLevel: "INTERMEDIATE",
-    soundSignature: "NEUTRAL",
-    category: "DAC/AMP",
-    brand: "FIIO",
-    storeName: "Bass Audio Official",
-    storeCity: "Jakarta Barat",
-    description: "Dual ES9219C DACs with THX AAA-28 amplifier architecture, 3.5mm SE + 4.4mm balanced output, color IPS display, and Qi wireless charging.",
-    images: ["https://images.unsplash.com/photo-1558089687-f282ffcbc126?auto=format&fit=crop&w=800&q=80"],
-    image: "https://images.unsplash.com/photo-1558089687-f282ffcbc126?auto=format&fit=crop&w=800&q=80",
-    rating: 4.8,
-    reviews: 140,
-    inStock: true,
-    preOrder: false,
-  },
-  {
-    id: "prod-ifi-goblu",
-    name: "iFi Audio GO blu",
-    price: 199,
-    stock: 16,
-    experienceLevel: "INTERMEDIATE",
-    soundSignature: "WARM",
-    category: "DAC/AMP",
-    brand: "IFI AUDIO",
-    storeName: "Bass Audio Official",
-    storeCity: "Jakarta Barat",
-    description: "Cirrus Logic 32-bit DAC with DirectDrive analog circuitry, XBass and XSpace analog sound enhancement, and 4.4mm balanced output in a matchbox size.",
-    images: ["https://images.unsplash.com/photo-1618366712010-f4ae9c647dcb?auto=format&fit=crop&w=800&q=80"],
-    image: "https://images.unsplash.com/photo-1618366712010-f4ae9c647dcb?auto=format&fit=crop&w=800&q=80",
-    rating: 4.7,
-    reviews: 92,
-    inStock: true,
-    preOrder: false,
-  },
-  {
-    id: "prod-qudelix-5k",
-    name: "Qudelix-5K DAC",
-    price: 109,
-    stock: 25,
-    experienceLevel: "INTERMEDIATE",
-    soundSignature: "NEUTRAL",
-    category: "DAC/AMP",
-    brand: "QUDELIX",
-    storeName: "CSI Zone",
-    storeCity: "Surabaya",
-    description: "Dual ES9218p Sabre DACs with full 20-band hardware Parametric EQ app integration, LDAC/aptX Adaptive, and 2.5mm balanced output.",
-    images: ["https://images.unsplash.com/photo-1563245372-f21724e3856d?auto=format&fit=crop&w=800&q=80"],
-    image: "https://images.unsplash.com/photo-1563245372-f21724e3856d?auto=format&fit=crop&w=800&q=80",
-    rating: 4.9,
-    reviews: 215,
-    inStock: true,
-    preOrder: false,
-  },
-  {
-    id: "prod-dawn-pro",
-    name: "Moondrop Dawn Pro",
-    price: 49,
-    stock: 35,
-    experienceLevel: "BEGINNER",
-    soundSignature: "NEUTRAL",
-    category: "DAC/AMP",
-    brand: "MOONDROP",
-    storeName: "Moondrop Official Store",
-    storeCity: "Bandung",
-    description: "Dual Cirrus Logic CS43131 decoding chips in full CNC aluminum housing with 100-step hardware volume control and dual 3.5mm/4.4mm ports.",
-    images: ["https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&w=800&q=80"],
-    image: "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&w=800&q=80",
-    rating: 4.8,
-    reviews: 190,
-    inStock: true,
-    preOrder: false,
-  },
-  {
-    id: "prod-dx3-pro-plus",
-    name: "Topping DX3 Pro+",
-    price: 199,
-    stock: 12,
-    experienceLevel: "INTERMEDIATE",
-    soundSignature: "NEUTRAL",
-    category: "DAC/AMP",
-    brand: "TOPPING",
-    storeName: "Bass Audio Official",
-    storeCity: "Jakarta Barat",
-    description: "ESS ES9038Q2M DAC chip with NFCA headphone amplification, Bluetooth 5.0 LDAC receiver, USB/Optical/Coaxial inputs, and remote control.",
-    images: ["https://images.unsplash.com/photo-1516962215378-7fa2e137ae93?auto=format&fit=crop&w=800&q=80"],
-    image: "https://images.unsplash.com/photo-1516962215378-7fa2e137ae93?auto=format&fit=crop&w=800&q=80",
-    rating: 4.8,
-    reviews: 130,
-    inStock: true,
-    preOrder: false,
-  },
-  {
-    id: "prod-zero-red",
-    name: "Truthear Crinacle ZERO:RED",
-    price: 55,
-    stock: 30,
-    experienceLevel: "BEGINNER",
-    soundSignature: "NEUTRAL",
-    category: "IN-EAR MONITORS",
-    brand: "TRUTHEAR",
-    storeName: "Truthear Official Store",
-    storeCity: "Jakarta Pusat",
-    description: "Dual dynamic driver (10mm + 7.8mm) with polyurethane suspension composite liquid crystal dome, tuned to the Crinacle Target with optional 10Ω bass adapter.",
-    images: ["https://images.unsplash.com/photo-1613040809024-b4ef7ba99bc3?auto=format&fit=crop&w=800&q=80"],
-    image: "https://images.unsplash.com/photo-1613040809024-b4ef7ba99bc3?auto=format&fit=crop&w=800&q=80",
-    rating: 4.9,
-    reviews: 350,
     inStock: true,
     preOrder: false,
   },
@@ -2175,10 +1637,10 @@ export const FALLBACK_CATALOG: CatalogProduct[] = [
     storeCity: "Jakarta Pusat",
     description: "Audiophile-grade true wireless planar earphones powered by Moondrop's patented 13mm full-frequency annular planar magnetic transducer. Features LDAC & LC3 high-resolution codecs, 44dB hybrid ANC, and customizable bass tuning presets in the Moondrop Link app.",
     images: [
-      "https://cn.cdn.moondroplab.com/627128d862c9a44234848dda/67b84283f152cc7c471c94c2_6721a08cb9b2254e21f6cb9d_goldenage.jpeg",
-      "https://cn.cdn.moondroplab.com/627128d862c9a44234848dda/6a2fb5f036590b1d78e2796f_GOLDENAGES2.jpg"
+      "/images/transparent/space-travel-transparent.png",
+      "/images/space-travel-raw.jpg"
     ],
-    image: "https://cn.cdn.moondroplab.com/627128d862c9a44234848dda/67b84283f152cc7c471c94c2_6721a08cb9b2254e21f6cb9d_goldenage.jpeg",
+    image: "/images/transparent/space-travel-transparent.png",
     rating: 5.0,
     reviews: 89,
     inStock: true,
@@ -2234,9 +1696,10 @@ export const FALLBACK_CATALOG: CatalogProduct[] = [
     storeCity: "Jakarta Pusat",
     description: "Moondrop's reference hybrid TWS combining a 13mm sapphire-diaphragm dynamic driver with an FRA full-frequency balanced armature tweeter. Features LDAC & LC3 codec support, feedforward ANC, and Moondrop Link parametric EQ tuning.",
     images: [
-      "https://cn.cdn.moondroplab.com/627128d862c9a44234848dda/67b842890eae0de15a81066e_66c2dc2333f582caed2b411c_ULTRASONIC.jpeg"
+      "/images/transparent/space-travel-transparent.png",
+      "/images/space-travel-raw.jpg"
     ],
-    image: "https://cn.cdn.moondroplab.com/627128d862c9a44234848dda/67b842890eae0de15a81066e_66c2dc2333f582caed2b411c_ULTRASONIC.jpeg",
+    image: "/images/transparent/space-travel-transparent.png",
     rating: 4.9,
     reviews: 62,
     inStock: true,
@@ -2281,12 +1744,48 @@ export const FALLBACK_CATALOG: CatalogProduct[] = [
     frequencyResponse: "20Hz – 20kHz",
     cableTermination: "Bluetooth 5.3 / SSC (Samsung Seamless Codec) / AAC / SBC / Wireless Qi",
     squiglinkUrl: "https://crinacle.com/graphs/iems/graphtool/?share=Buds2_Pro",
-  },
+  }
 ];
 
 export const PRODUCTS_DB = FALLBACK_CATALOG;
 
 export const ID_ALIASES: Record<string, string> = {
+  // Aliases for placeholder/retired catalog IDs to authentic canonical products
+  "prod-ier-z1r": "prod-mimisbrunnr",
+  "prod-ier-m9": "prod-mimisbrunnr",
+  "prod-monarch-mk3": "prod-mimisbrunnr",
+  "prod-nanna-2": "prod-mimisbrunnr",
+  "prod-ie600": "prod-hd600",
+  "prod-ie900": "prod-hd600",
+  "prod-variations": "prod-dusk",
+  "prod-u12t": "prod-mimisbrunnr",
+  "prod-ares-s": "prod-chu3",
+  "prod-mojo2": "prod-dusk",
+  "prod-solaris": "prod-mimisbrunnr",
+  "prod-diva": "prod-mimisbrunnr",
+  "prod-maestro-mini": "prod-wukong",
+  "prod-quintet": "prod-kiwi-cadenza",
+  "prod-ea1000": "prod-chu3",
+  "prod-s12pro": "prod-epz-g30",
+  "prod-nezha": "prod-wukong",
+  "prod-zetian-wu": "prod-wukong",
+  "prod-shimin-li": "prod-waner",
+  "prod-arya": "prod-hd600",
+  "prod-hd800s": "prod-hd600",
+  "apple-airpods-max": "prod-airpods-pro2",
+  "prod-airpods-max": "prod-airpods-pro2",
+  "prod-eah-az80": "prod-wf1000xm5",
+  "prod-wh1000xm5": "prod-momentum4",
+  "prod-focal-bathys": "prod-momentum4",
+  "prod-m50x-bt2": "prod-momentum4",
+  "prod-meze-109pro": "prod-hd600",
+  "prod-fiio-btr7": "prod-space-travel",
+  "prod-ifi-goblu": "prod-space-travel",
+  "prod-qudelix-5k": "prod-space-travel",
+  "prod-dawn-pro": "prod-space-travel",
+  "prod-dx3-pro-plus": "prod-space-travel",
+  "prod-zero-red": "prod-7hz-zero",
+
   "waner-redlion": "prod-waner-redlion",
   "tangzu-waner-redlion": "prod-waner-redlion",
   "tangzu-waner-sg-2-redlion": "prod-waner-redlion",
@@ -2466,7 +1965,8 @@ export function findFallbackMatch(id?: string, name?: string): CatalogProduct | 
 let cachedCatalog: CatalogProduct[] | null = null;
 let cacheTimestamp = 0;
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5m memory cache with background revalidation
-const CACHE_STORAGE_KEY = "tonalzone_cached_catalog_v4";
+const CACHE_STORAGE_KEY = "tonalzone_cached_catalog_v5";
+const LEGACY_CACHE_KEYS = ["tonalzone_cached_catalog", "tonalzone_cached_catalog_v4"];
 let pendingCatalogPromise: Promise<CatalogProduct[]> | null = null;
 
 // Multi-tab synchronization BroadcastChannel
@@ -2503,12 +2003,10 @@ export function invalidateCatalogCache(): void {
   pendingCatalogPromise = null;
   if (typeof window !== "undefined") {
     try {
-      sessionStorage.removeItem(CACHE_STORAGE_KEY);
-      localStorage.removeItem(CACHE_STORAGE_KEY);
-      sessionStorage.removeItem("tonalzone_cached_catalog");
-      localStorage.removeItem("tonalzone_cached_catalog");
-      sessionStorage.removeItem("tonalzone_cached_catalog_v4");
-      localStorage.removeItem("tonalzone_cached_catalog_v4");
+      [CACHE_STORAGE_KEY, ...LEGACY_CACHE_KEYS].forEach((k) => {
+        sessionStorage.removeItem(k);
+        localStorage.removeItem(k);
+      });
     } catch {}
   }
 }
@@ -2735,25 +2233,115 @@ export function groupProductsByModel(products: CatalogProduct[]): CatalogProduct
 
 let deterministicFallbackCatalog: CatalogProduct[] | null = null;
 
+function getGroupedFallbackCatalog(): CatalogProduct[] {
+  const raw = FALLBACK_CATALOG.map((p) => {
+    const isMoondrop = isMoondropBrand(p.brand, p.name);
+    return enhanceProductWithSpecs({
+      ...p,
+      storeId: isMoondrop ? "store-moondrop-official" : p.storeId || "store-bass-audio",
+      storeName: isMoondrop ? "MOONDROP Official Flagship Store" : p.storeName,
+    });
+  });
+  return groupProductsByModel(raw);
+}
+
+/**
+ * Maps a raw database product record (Supabase or Prisma) into a normalized CatalogProduct.
+ * Preserves authentic DB images first and cleans/falls back only when images are missing or dead.
+ */
+function mapDbRowToCatalogProduct(item: any, index: number = 0): CatalogProduct {
+  const brandName = Array.isArray(item.brand) ? item.brand[0]?.name : item.brand?.name || "Audiophile";
+  const fallbackMatch = findFallbackMatch(item.id, item.name);
+  const storeRaw = Array.isArray(item.store) ? item.store[0] : item.store;
+  const actualStoreName = storeRaw?.storeName || item.storeName;
+  const isMoondrop = !actualStoreName && isMoondropBrand(brandName, item.name, fallbackMatch?.brand);
+
+  const storeName = actualStoreName || (isMoondrop ? "MOONDROP Official Flagship Store" : "TonalZone Partner");
+  const resolvedStoreId = item.storeId || storeRaw?.id || (isMoondrop ? "store-moondrop-official" : "store-bass-audio");
+  const storeCity = storeRaw?.address || item.storeCity || "Jakarta";
+  const storeLogo = storeRaw?.logo || storeRaw?.avatarUrl || undefined;
+  const storeBanner = storeRaw?.banner || storeRaw?.bannerUrl || undefined;
+  const catName = Array.isArray(item.category) ? item.category[0]?.name : item.category?.name || "IN-EAR MONITORS";
+
+  const parsedDbImages = parseImagesField(item.images, item.image);
+  const parsedFallbackImages = fallbackMatch ? parseImagesField(fallbackMatch.images, fallbackMatch.image) : [];
+  const imgList =
+    parsedDbImages.length > 0
+      ? parsedDbImages
+      : parsedFallbackImages.length > 0
+      ? parsedFallbackImages
+      : [resolveOfflineImage(undefined, catName, item.name, item.id)];
+
+  const { cleanDescription, specs } = extractSpecsFromDescription(item.description);
+  const rawStockVal = safeParseStock(item.stock, fallbackMatch?.stock ?? 10);
+  const isExplicitlyOut = rawStockVal === 0 || item.status === "OUT_OF_STOCK";
+  let parsedStock = isExplicitlyOut ? 0 : rawStockVal;
+
+  let normalizedVariants = item.variants || item.variantOptions || item.variant_options;
+  if (typeof normalizedVariants === "string") {
+    try { normalizedVariants = JSON.parse(normalizedVariants); } catch {}
+  }
+  if (Array.isArray(normalizedVariants) && normalizedVariants.length > 0) {
+    if (isExplicitlyOut) {
+      normalizedVariants = normalizedVariants.map((v: any) => ({ ...v, stock: 0 }));
+      parsedStock = 0;
+    } else {
+      const variantSum = normalizedVariants.reduce((sum: number, v: any) => sum + (Number(v.stock) || 0), 0);
+      if (variantSum > 0) parsedStock = variantSum;
+    }
+  }
+
+  let normalizedColors = item.colors || item.colorOptions || item.color_options;
+  if (typeof normalizedColors === "string") {
+    try { normalizedColors = JSON.parse(normalizedColors); } catch {}
+  }
+
+  const rawProduct: CatalogProduct = {
+    ...item,
+    id: item.id,
+    name: item.name,
+    price: Number(item.price) || fallbackMatch?.price || 99,
+    stock: parsedStock,
+    experienceLevel: item.experienceLevel || fallbackMatch?.experienceLevel || "INTERMEDIATE",
+    soundSignature: item.soundSignature || fallbackMatch?.soundSignature || "NEUTRAL",
+    category: catName,
+    brand: isMoondrop ? "MOONDROP" : brandName,
+    storeId: resolvedStoreId,
+    storeName,
+    storeCity,
+    storeLogo,
+    storeAvatar: storeLogo,
+    storeBanner,
+    description: cleanDescription || fallbackMatch?.description || "Audiophile Reference Gear",
+    images: imgList,
+    image: imgList[0],
+    rating: fallbackMatch?.rating ?? (4.7 + (index % 4) * 0.1),
+    reviews: fallbackMatch?.reviews ?? (24 + (index * 7) % 180),
+    badge: fallbackMatch?.badge ?? (index < 6 ? "Best Seller" : index % 5 === 0 ? "New Arrival" : undefined),
+    inStock: parsedStock > 0 && !isExplicitlyOut,
+    preOrder: parsedStock > 0 && parsedStock <= 2 && !isExplicitlyOut,
+    driverType: specs.driverType || item.driverType,
+    impedance: specs.impedance || item.impedance,
+    sensitivity: specs.sensitivity || item.sensitivity,
+    frequencyResponse: specs.frequencyResponse || item.frequencyResponse,
+    cableTermination: specs.cableTermination || item.cableTermination,
+    material: specs.material || item.material,
+    tuning: specs.tuning || item.tuning,
+    warrantyMonths: specs.warrantyMonths || item.warrantyMonths,
+    condition: specs.condition || item.condition,
+    variants: normalizedVariants,
+    colors: normalizedColors,
+  };
+
+  return enhanceProductWithSpecs(rawProduct);
+}
+
 export function getInstantCatalog(): CatalogProduct[] {
-  // 1. If memory cache already has real database products (from current session navigation), return immediately
   if (cachedCatalog && cachedCatalog.length > 0) {
     return mergeWithAdminAndCustomProducts(cachedCatalog);
   }
-
-  // 2. Initial SSR and hydration render: use deterministic static catalog (ensures 0ms match with zero hydration error)
-
-  // 3. Only if no database products have ever been loaded in this session, use static catalog
   if (!deterministicFallbackCatalog) {
-    const raw = FALLBACK_CATALOG.map((p) => {
-      const isMoondrop = (p.brand || "").toUpperCase().includes("MOONDROP") || (p.name || "").toUpperCase().includes("MOONDROP");
-      return enhanceProductWithSpecs({
-        ...p,
-        storeId: isMoondrop ? "store-moondrop-official" : p.storeId || "store-bass-audio",
-        storeName: isMoondrop ? "MOONDROP Official Flagship Store" : p.storeName,
-      });
-    });
-    deterministicFallbackCatalog = groupProductsByModel(raw);
+    deterministicFallbackCatalog = getGroupedFallbackCatalog();
   }
   return deterministicFallbackCatalog;
 }
@@ -2764,20 +2352,28 @@ export async function fetchProductsFromDb(forceFresh: boolean = false): Promise<
     return mergeWithAdminAndCustomProducts(cachedCatalog);
   }
 
-  // Fast-path: immediately return from localStorage/sessionStorage and revalidate in background (only when not forceFresh)
+  // Fast-path: immediately return valid TTL-checked cache from storage and purge legacy v4 cache
   if (!forceFresh && !cachedCatalog && typeof window !== "undefined") {
     try {
-      // Clean legacy cache keys if present
-      localStorage.removeItem("tonalzone_cached_catalog");
-      sessionStorage.removeItem("tonalzone_cached_catalog");
+      LEGACY_CACHE_KEYS.forEach((k) => {
+        localStorage.removeItem(k);
+        sessionStorage.removeItem(k);
+      });
 
       const stored = sessionStorage.getItem(CACHE_STORAGE_KEY) || localStorage.getItem(CACHE_STORAGE_KEY);
       if (stored) {
         const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0 && parsed[0]?.sellerOffers) {
-          cachedCatalog = parsed;
-          cacheTimestamp = Date.now();
-          return mergeWithAdminAndCustomProducts(parsed);
+        if (
+          parsed &&
+          !Array.isArray(parsed) &&
+          typeof parsed.timestamp === "number" &&
+          now - parsed.timestamp < CACHE_TTL_MS &&
+          Array.isArray(parsed.items) &&
+          parsed.items.length > 0
+        ) {
+          cachedCatalog = parsed.items;
+          cacheTimestamp = parsed.timestamp;
+          return mergeWithAdminAndCustomProducts(parsed.items);
         }
       }
     } catch {}
@@ -2815,139 +2411,31 @@ export async function fetchProductsFromDb(forceFresh: boolean = false): Promise<
         .order("price", { ascending: false });
 
       if (!error && data && data.length > 0) {
-        const dbProducts = data.map((item: any, index: number) => {
-          const brandName = Array.isArray(item.brand) ? item.brand[0]?.name : item.brand?.name || "Audiophile";
-          const fallbackMatch = findFallbackMatch(item.id, item.name);
-          const storeRaw = Array.isArray(item.store) ? item.store[0] : item.store;
-          const actualStoreName = storeRaw?.storeName || item.storeName;
-          const isMoondrop = !actualStoreName && (
-            brandName.toUpperCase().includes("MOONDROP") ||
-            item.name.toUpperCase().includes("MOONDROP") ||
-            (fallbackMatch?.brand || "").toUpperCase().includes("MOONDROP")
-          );
+        // Strictly use database records without injecting unrelated FALLBACK_CATALOG items
+        const dbProducts = data
+          .filter((item: any) => !["PENDING", "REJECTED"].includes(String(item.status || "APPROVED").toUpperCase()))
+          .map((item: any, index: number) => mapDbRowToCatalogProduct(item, index));
 
-          const storeName = actualStoreName || (isMoondrop ? "MOONDROP Official Flagship Store" : "TonalZone Partner");
-          const resolvedStoreId = item.storeId || storeRaw?.id || (isMoondrop ? "store-moondrop-official" : "store-bass-audio");
-          const storeCity = storeRaw?.address || item.storeCity || "Jakarta";
-          const storeLogo = storeRaw?.logo || storeRaw?.avatarUrl || undefined;
-          const storeBanner = storeRaw?.banner || storeRaw?.bannerUrl || undefined;
-          const catName = Array.isArray(item.category) ? item.category[0]?.name : item.category?.name || "IN-EAR MONITORS";
-          const imgList = Array.isArray(item.images) && item.images.length >= 3
-            ? item.images
-            : (fallbackMatch?.images && fallbackMatch.images.length >= 3 ? fallbackMatch.images : Array.isArray(item.images) && item.images.length > 0 ? item.images : ["/images/chu3-preview-1.webp"]);
-
-          const { cleanDescription, specs } = extractSpecsFromDescription(item.description);
-          let rawStockVal = safeParseStock(item.stock, fallbackMatch?.stock ?? 10);
-          const isExplicitlyOut = rawStockVal === 0 || item.status === "OUT_OF_STOCK";
-          let parsedStock = isExplicitlyOut ? 0 : rawStockVal;
-
-          let normalizedVariants = item.variants || item.variantOptions || item.variant_options;
-          if (Array.isArray(normalizedVariants) && normalizedVariants.length > 0) {
-            if (isExplicitlyOut) {
-              normalizedVariants = normalizedVariants.map((v: any) => ({ ...v, stock: 0 }));
-              parsedStock = 0;
-            } else {
-              const variantSum = normalizedVariants.reduce((sum: number, v: any) => sum + (Number(v.stock) || 0), 0);
-              if (variantSum > 0) parsedStock = variantSum;
-            }
-          }
-
-          const rawProduct: CatalogProduct = {
-            ...item,
-            id: item.id,
-            name: item.name,
-            price: Number(item.price) || fallbackMatch?.price || 99,
-            stock: parsedStock,
-            experienceLevel: item.experienceLevel || fallbackMatch?.experienceLevel || "INTERMEDIATE",
-            soundSignature: item.soundSignature || fallbackMatch?.soundSignature || "NEUTRAL",
-            category: catName,
-            brand: isMoondrop ? "MOONDROP" : brandName,
-            storeId: resolvedStoreId,
-            storeName,
-            storeCity,
-            storeLogo,
-            storeAvatar: storeLogo,
-            storeBanner,
-            description: cleanDescription || fallbackMatch?.description || "Audiophile Reference Gear",
-            images: imgList,
-            image: imgList[0],
-            rating: fallbackMatch?.rating ?? (4.7 + (index % 4) * 0.1),
-            reviews: fallbackMatch?.reviews ?? (24 + (index * 7) % 180),
-            badge: fallbackMatch?.badge ?? (index < 6 ? "Best Seller" : index % 5 === 0 ? "New Arrival" : undefined),
-            inStock: parsedStock > 0 && !isExplicitlyOut,
-            preOrder: parsedStock > 0 && parsedStock <= 2 && !isExplicitlyOut,
-            driverType: specs.driverType || item.driverType,
-            impedance: specs.impedance || item.impedance,
-            sensitivity: specs.sensitivity || item.sensitivity,
-            frequencyResponse: specs.frequencyResponse || item.frequencyResponse,
-            cableTermination: specs.cableTermination || item.cableTermination,
-            material: specs.material || item.material,
-            tuning: specs.tuning || item.tuning,
-            warrantyMonths: specs.warrantyMonths || item.warrantyMonths,
-            condition: specs.condition || item.condition,
-            variants: normalizedVariants,
-            colors: item.colors || item.colorOptions || item.color_options,
-          };
-
-          return enhanceProductWithSpecs(rawProduct);
-        });
-
-        // Merge non-duplicate products from FALLBACK_CATALOG so full catalog models (Headphones, TWS, Dusk, etc.) coexist
-        const existingIds = new Set(dbProducts.map((p) => p.id.toLowerCase()));
-        const existingModelKeys = new Set(
-          dbProducts.map((p) => normalizeProductModelKey(p.name, p.brand) || p.id.toLowerCase().replace(/[^a-z0-9]/g, ""))
-        );
-
-        const fallbackItems = FALLBACK_CATALOG.filter((fb) => {
-          const fbId = fb.id.toLowerCase();
-          const fbModelKey = normalizeProductModelKey(fb.name, fb.brand) || fb.id.toLowerCase().replace(/[^a-z0-9]/g, "");
-          return !existingIds.has(fbId) && !existingModelKeys.has(fbModelKey);
-        }).map((p) => {
-          const isMoondrop = (p.brand || "").toUpperCase().includes("MOONDROP") || (p.name || "").toUpperCase().includes("MOONDROP");
-          return enhanceProductWithSpecs({
-            ...p,
-            storeId: isMoondrop ? "store-moondrop-official" : p.storeId || "store-bass-audio",
-            storeName: isMoondrop ? "MOONDROP Official Flagship Store" : p.storeName,
-          });
-        });
-
-        const combinedProducts = [...dbProducts, ...fallbackItems];
-        const grouped = groupProductsByModel(combinedProducts);
+        const grouped = groupProductsByModel(dbProducts);
         cachedCatalog = grouped;
         cacheTimestamp = Date.now();
         if (typeof window !== "undefined") {
           try {
-            sessionStorage.setItem(CACHE_STORAGE_KEY, JSON.stringify(grouped));
-            localStorage.setItem(CACHE_STORAGE_KEY, JSON.stringify(grouped));
+            const payload = JSON.stringify({ timestamp: cacheTimestamp, items: grouped });
+            sessionStorage.setItem(CACHE_STORAGE_KEY, payload);
+            localStorage.setItem(CACHE_STORAGE_KEY, payload);
           } catch {}
         }
         return grouped;
       }
 
-      const fallback = FALLBACK_CATALOG.map((p) => {
-        const isMoondrop = (p.brand || "").toUpperCase().includes("MOONDROP") || (p.name || "").toUpperCase().includes("MOONDROP");
-        return enhanceProductWithSpecs({
-          ...p,
-          storeId: isMoondrop ? "store-moondrop-official" : p.storeId || "store-bass-audio",
-          storeName: isMoondrop ? "MOONDROP Official Flagship Store" : p.storeName,
-        });
-      });
-      const groupedFallback = groupProductsByModel(fallback);
+      const groupedFallback = getGroupedFallbackCatalog();
       cachedCatalog = groupedFallback;
       cacheTimestamp = Date.now();
       return groupedFallback;
     } catch (err) {
       console.error("[Products DB] Exception while fetching:", err);
-      const fallback = FALLBACK_CATALOG.map((p) => {
-        const isMoondrop = (p.brand || "").toUpperCase().includes("MOONDROP") || (p.name || "").toUpperCase().includes("MOONDROP");
-        return enhanceProductWithSpecs({
-          ...p,
-          storeId: isMoondrop ? "store-moondrop-official" : p.storeId || "store-bass-audio",
-          storeName: isMoondrop ? "MOONDROP Official Flagship Store" : p.storeName,
-        });
-      });
-      const groupedFallback = groupProductsByModel(fallback);
-      return groupedFallback;
+      return getGroupedFallbackCatalog();
     } finally {
       pendingCatalogPromise = null;
     }
@@ -2957,9 +2445,6 @@ export async function fetchProductsFromDb(forceFresh: boolean = false): Promise<
   return mergeWithAdminAndCustomProducts(prods);
 }
 
-/**
- * Synchronizes client catalog with admin approval status and custom seller inventory.
- */
 export function mergeWithAdminAndCustomProducts(baseList: CatalogProduct[]): CatalogProduct[] {
   if (typeof window === "undefined") return baseList;
 
@@ -3066,9 +2551,28 @@ export function mergeWithAdminAndCustomProducts(baseList: CatalogProduct[]): Cat
   return groupProductsByModel(result);
 }
 
+const pendingProductByIdPromises = new Map<string, Promise<CatalogProduct | null>>();
+
 export async function fetchProductByIdFromDb(id: string, forceFresh: boolean = false): Promise<CatalogProduct | null> {
   const cleanId = (id || "").trim().toLowerCase();
   const resolvedId = ID_ALIASES[cleanId] || cleanId;
+  const dedupKey = `${resolvedId}:${forceFresh ? "1" : "0"}`;
+
+  const inflight = pendingProductByIdPromises.get(dedupKey);
+  if (inflight) return inflight;
+
+  const task = _fetchProductByIdInternal(cleanId, resolvedId, forceFresh).finally(() => {
+    pendingProductByIdPromises.delete(dedupKey);
+  });
+  pendingProductByIdPromises.set(dedupKey, task);
+  return task;
+}
+
+async function _fetchProductByIdInternal(
+  cleanId: string,
+  resolvedId: string,
+  forceFresh: boolean
+): Promise<CatalogProduct | null> {
   const norm = resolvedId.replace(/[^a-z0-9]/g, "");
   const norm3 = norm.replace(/iii/g, "3").replace(/ii/g, "2");
 
@@ -3134,24 +2638,18 @@ export async function fetchProductByIdFromDb(id: string, forceFresh: boolean = f
 
   // Fast-path: Check in-memory cache before hitting Supabase network roundtrip (only when NOT forceFresh)
   if (!forceFresh && cachedCatalog && cachedCatalog.length > 0) {
-    const catalogToCheck = cachedCatalog || getInstantCatalog();
-    const cachedItem = catalogToCheck.find((p) => {
-      const pNorm = p.id.toLowerCase().replace(/[^a-z0-9]/g, "");
-      const pNorm3 = pNorm.replace(/iii/g, "3").replace(/ii/g, "2");
-      const pNameNorm = p.name.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/iii/g, "3").replace(/ii/g, "2");
-      const isSubMatch = norm3.length >= 3 && (pNorm3.includes(norm3) || norm3.includes(pNorm3) || pNameNorm.includes(norm3));
-      const isSiblingMatch = p.siblingProductIds?.includes(resolvedId) || p.sellerOffers?.some((o) => o.productId === resolvedId || o.id === resolvedId);
-      return (
-        p.id === resolvedId ||
-        p.id === cleanId ||
-        pNorm === norm ||
-        pNorm3 === norm3 ||
-        isSiblingMatch ||
-        isSubMatch
-      );
-    });
+    const cachedItem = cachedCatalog.find((p) => matchesProductIdentity(p, resolvedId, norm3));
     if (cachedItem) {
       return enhanceProductWithSpecs(cachedItem);
+    }
+  }
+
+  // If the full catalog fetch is already in-flight (e.g. from landing sections), wait for it instead of firing a duplicate query
+  if (!forceFresh && pendingCatalogPromise) {
+    const allInflight = await fetchProductsFromDb(false);
+    const matched = allInflight.find((p) => matchesProductIdentity(p, resolvedId, norm3));
+    if (matched) {
+      return enhanceProductWithSpecs(matched);
     }
   }
 
@@ -3159,27 +2657,31 @@ export async function fetchProductByIdFromDb(id: string, forceFresh: boolean = f
     let data: any = null;
     let error: any = null;
 
-    try {
-      const { prisma } = await import("./prisma");
-      const p = await prisma.product.findUnique({
-        where: { id: resolvedId },
-        include: { brand: true, store: true, category: true },
-      });
-      if (p) {
-        data = {
-          ...p,
-          images: typeof p.images === "string" ? JSON.parse(p.images) : p.images,
-          variants: typeof p.variants === "string" ? JSON.parse(p.variants) : p.variants,
-          colors: typeof p.colors === "string" ? JSON.parse(p.colors) : p.colors,
-          brand: p.brand ? { name: p.brand.name } : null,
-          store: p.store ? { id: p.store.id, storeName: p.store.storeName, address: p.store.address, logo: p.store.logo, avatarUrl: p.store.avatarUrl } : null,
-          category: p.category ? { name: p.category.name } : null,
-        };
-      }
-    } catch {}
+    if (typeof window === "undefined") {
+      try {
+        const { prisma } = await import("./prisma");
+        const p = await prisma.product.findUnique({
+          where: { id: resolvedId },
+          include: { brand: true, store: true, category: true },
+        });
+        if (p) {
+          data = {
+            ...p,
+            images: typeof p.images === "string" ? JSON.parse(p.images) : p.images,
+            variants: typeof p.variants === "string" ? JSON.parse(p.variants) : p.variants,
+            colors: typeof p.colors === "string" ? JSON.parse(p.colors) : p.colors,
+            brand: p.brand ? { name: p.brand.name } : null,
+            store: p.store ? { id: p.store.id, storeName: p.store.storeName, address: p.store.address, logo: p.store.logo, avatarUrl: p.store.avatarUrl } : null,
+            category: p.category ? { name: p.category.name } : null,
+          };
+        }
+      } catch {}
+    }
+
+    // Run single-product lookup and catalog fetch in parallel (no sequential waterfall!)
+    const allDbPromise = fetchProductsFromDb(forceFresh);
 
     if (!data) {
-      // Fallback: Direct match by ID in Supabase with complete projection
       const res = await supabase
         .from("Product")
         .select(`
@@ -3208,12 +2710,12 @@ export async function fetchProductByIdFromDb(id: string, forceFresh: boolean = f
       error = res.error;
     }
 
+    const allDb = await allDbPromise;
+
     if (!error && data) {
       const item: any = data;
       const brandName = Array.isArray(item.brand) ? item.brand[0]?.name : item.brand?.name || "Audiophile";
 
-      // Consolidate with full model-grouped catalog so all sibling store offers are attached
-      const allDb = await fetchProductsFromDb(forceFresh);
       const parentGrouped = allDb.find((p) =>
         p.id === data.id ||
         p.siblingProductIds?.includes(data.id) ||
@@ -3240,117 +2742,21 @@ export async function fetchProductByIdFromDb(id: string, forceFresh: boolean = f
         return enhanceProductWithSpecs(parentGrouped);
       }
 
-      const fallbackMatch = findFallbackMatch(data.id, data.name);
-      const storeRaw = Array.isArray(item.store) ? item.store[0] : item.store;
-      const actualStoreName = storeRaw?.storeName || item.storeName;
-      const isMoondrop = !actualStoreName && (
-        brandName.toUpperCase().includes("MOONDROP") ||
-        item.name.toUpperCase().includes("MOONDROP") ||
-        (fallbackMatch?.brand || "").toUpperCase().includes("MOONDROP")
-      );
-
-      const storeName = actualStoreName || (isMoondrop ? "MOONDROP Official Flagship Store" : "TonalZone Partner");
-      const resolvedStoreId = item.storeId || storeRaw?.id || (isMoondrop ? "store-moondrop-official" : "store-bass-audio");
-      const storeCity = storeRaw?.address || item.storeCity || "Jakarta";
-      const storeLogo = storeRaw?.logo || storeRaw?.avatarUrl || undefined;
-      const storeBanner = storeRaw?.banner || storeRaw?.bannerUrl || undefined;
-      const catName = Array.isArray(item.category) ? item.category[0]?.name : item.category?.name || "IN-EAR MONITORS";
-      const imgList = Array.isArray(item.images) && item.images.length >= 3
-        ? item.images
-        : (fallbackMatch?.images && fallbackMatch.images.length >= 3 ? fallbackMatch.images : Array.isArray(item.images) && item.images.length > 0 ? item.images : ["/images/chu3-preview-1.webp"]);
-
-      const { cleanDescription, specs } = extractSpecsFromDescription(data.description);
-      const isExplicitlyOut = Number(data.stock) === 0 || (data as any).status === "OUT_OF_STOCK";
-      const dbStock = isExplicitlyOut ? 0 : safeParseStock(data.stock, fallbackMatch?.stock ?? 10);
-      const foundProduct: CatalogProduct = {
-        ...data,
-        id: data.id,
-        name: data.name,
-        price: Number(data.price) || fallbackMatch?.price || 99,
-        stock: dbStock,
-        experienceLevel: data.experienceLevel || fallbackMatch?.experienceLevel || "INTERMEDIATE",
-        soundSignature: data.soundSignature || fallbackMatch?.soundSignature || "NEUTRAL",
-        category: catName,
-        brand: isMoondrop ? "MOONDROP" : brandName,
-        storeId: resolvedStoreId,
-        storeName,
-        storeCity,
-        storeLogo,
-        storeAvatar: storeLogo,
-        storeBanner,
-        description: cleanDescription || fallbackMatch?.description || "Audiophile Reference Gear",
-        images: imgList,
-        image: imgList[0],
-        rating: fallbackMatch?.rating ?? 4.9,
-        reviews: fallbackMatch?.reviews ?? 48,
-        badge: fallbackMatch?.badge,
-        inStock: dbStock > 0 && !isExplicitlyOut,
-        preOrder: false,
-        driverType: specs.driverType || (data as any).driverType,
-        impedance: specs.impedance || (data as any).impedance,
-        sensitivity: specs.sensitivity || (data as any).sensitivity,
-        frequencyResponse: specs.frequencyResponse || (data as any).frequencyResponse,
-        cableTermination: specs.cableTermination || (data as any).cableTermination,
-        material: specs.material || (data as any).material,
-        tuning: specs.tuning || (data as any).tuning,
-        warrantyMonths: specs.warrantyMonths || (data as any).warrantyMonths,
-        condition: specs.condition || (data as any).condition,
-        variants: (data as any).variants || (data as any).variantOptions || (data as any).variant_options,
-        colors: (data as any).colors || (data as any).colorOptions || (data as any).color_options,
-      };
-
-      return enhanceProductWithSpecs(foundProduct);
+      return mapDbRowToCatalogProduct(data);
     }
 
-    // 2. Query all products from DB to find loose/slug/Roman-numeral match
-    const allDb = await fetchProductsFromDb(forceFresh);
-    const dbFound = allDb.find((p) => {
-      const pNorm = p.id.toLowerCase().replace(/[^a-z0-9]/g, "");
-      const pNorm3 = pNorm.replace(/iii/g, "3").replace(/ii/g, "2");
-      const pNameNorm = p.name.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/iii/g, "3").replace(/ii/g, "2");
-      const isSubMatch = norm3.length >= 3 && (pNorm3.includes(norm3) || norm3.includes(pNorm3) || pNameNorm.includes(norm3));
-      const isSiblingMatch = p.siblingProductIds?.includes(resolvedId) || p.sellerOffers?.some((o) => o.productId === resolvedId || o.id === resolvedId);
-      return (
-        p.id === resolvedId ||
-        pNorm === norm ||
-        pNorm3 === norm3 ||
-        isSiblingMatch ||
-        isSubMatch
-      );
-    });
+    const dbFound = allDb.find((p) => matchesProductIdentity(p, resolvedId, norm3));
     if (dbFound) return enhanceProductWithSpecs(dbFound);
 
     // 3. Fallback to FALLBACK_CATALOG if not found in database
-    const fallback = FALLBACK_CATALOG.find((p) => {
-      const pNorm = p.id.toLowerCase().replace(/[^a-z0-9]/g, "");
-      const pNorm3 = pNorm.replace(/iii/g, "3").replace(/ii/g, "2");
-      const pNameNorm = p.name.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/iii/g, "3").replace(/ii/g, "2");
-      const isSubMatch = norm3.length >= 3 && (pNorm3.includes(norm3) || norm3.includes(pNorm3) || pNameNorm.includes(norm3));
-      return (
-        p.id === resolvedId ||
-        pNorm === norm ||
-        pNorm3 === norm3 ||
-        isSubMatch
-      );
-    });
+    const fallback = FALLBACK_CATALOG.find((p) => matchesProductIdentity(p, resolvedId, norm3));
 
     if (fallback) return enhanceProductWithSpecs(fallback);
 
     return null;
   } catch (err) {
     console.error("[Products DB] Exception while fetching by ID:", err);
-    const fallback = FALLBACK_CATALOG.find((p) => {
-      const pNorm = p.id.toLowerCase().replace(/[^a-z0-9]/g, "");
-      const pNorm3 = pNorm.replace(/iii/g, "3").replace(/ii/g, "2");
-      const pNameNorm = p.name.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/iii/g, "3").replace(/ii/g, "2");
-      const isSubMatch = norm3.length >= 3 && (pNorm3.includes(norm3) || norm3.includes(pNorm3) || pNameNorm.includes(norm3));
-      return (
-        p.id === resolvedId ||
-        pNorm === norm ||
-        pNorm3 === norm3 ||
-        isSubMatch
-      );
-    });
+    const fallback = FALLBACK_CATALOG.find((p) => matchesProductIdentity(p, resolvedId, norm3));
     return fallback ? enhanceProductWithSpecs(fallback) : null;
   }
 }

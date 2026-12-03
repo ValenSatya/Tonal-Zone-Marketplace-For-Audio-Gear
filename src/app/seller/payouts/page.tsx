@@ -6,6 +6,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import CustomSelect from "@/components/ui/custom-select";
 import { KeyboardArrowRight } from "@/components/ui/keyboard-arrow";
 import { broadcastRealtime, subscribeRealtime } from "@/lib/realtime-bus";
+import { BASELINE_RATES } from "@/lib/currency/engine";
 
 export interface PayoutTransaction {
   id: string;
@@ -232,7 +233,7 @@ export default function SellerPayoutsPage() {
     if (currency === "IDR") {
       const isNeg = usd < 0;
       const absVal = Math.abs(usd);
-      return `${isNeg ? "-" : ""}Rp ${Math.round(absVal * 15500).toLocaleString("id-ID")}`;
+      return `${isNeg ? "-" : ""}Rp ${Math.round(absVal * BASELINE_RATES.IDR).toLocaleString("id-ID")}`;
     }
     const isNeg = usd < 0;
     const absVal = Math.abs(usd);
@@ -252,7 +253,7 @@ export default function SellerPayoutsPage() {
   const handleConfirmWithdraw = async (e: React.FormEvent) => {
     e.preventDefault();
     const rawVal = parseFloat(withdrawInput) || 0;
-    const amountInUSD = currency === "IDR" ? rawVal / 15500 : rawVal;
+    const amountInUSD = currency === "IDR" ? rawVal / BASELINE_RATES.IDR : rawVal;
 
     if (amountInUSD > 0 && amountInUSD <= availableBalance + 0.01) {
       const actualUSD = Math.min(amountInUSD, availableBalance);
@@ -337,7 +338,7 @@ export default function SellerPayoutsPage() {
 
   const handleMaxAll = () => {
     if (currency === "IDR") {
-      setWithdrawInput((availableBalance * 15500).toString());
+      setWithdrawInput((availableBalance * BASELINE_RATES.IDR).toString());
     } else {
       setWithdrawInput(availableBalance.toString());
     }

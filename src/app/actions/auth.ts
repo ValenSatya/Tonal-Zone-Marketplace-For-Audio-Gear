@@ -4,7 +4,7 @@ import crypto from "crypto";
 import { userRepo, extractBrandFromStoreName } from "@/lib/supabase-db";
 import { createClient } from "@/lib/supabase/server";
 import { cookies } from "next/headers";
-import { sanitizeAvatarForCookie } from "@/lib/auth/roles";
+import { isExplicitAdminEmail, sanitizeAvatarForCookie } from "@/lib/auth/roles";
 import { hashPassword, verifyPassword, signSession, verifySession } from "@/lib/auth/security";
 
 export interface AuthSessionResponse {
@@ -95,7 +95,7 @@ export async function signUpUser(data: {
       email === "valenandrasatya@gmail.com" ||
       email.endsWith("@tonalzone.id");
 
-    const initialRole = email.includes("admin")
+    const initialRole = isExplicitAdminEmail(email)
       ? "ADMIN"
       : isSpecialOfficial
       ? "SELLER"
@@ -130,7 +130,8 @@ export async function signUpUser(data: {
     };
 
     const cookieStore = await cookies();
-    cookieStore.set("tonalzone_session", encodeURIComponent(JSON.stringify(sessionPayload)), {
+    const signedToken = signSession(sessionPayload);
+    cookieStore.set("tonalzone_session", encodeURIComponent(signedToken), {
       path: "/",
       maxAge: 60 * 60 * 24 * 7,
       sameSite: "lax",
@@ -184,7 +185,7 @@ export async function completeGoogleOnboarding(data: {
       email === "valenandrasatya@gmail.com" ||
       email.endsWith("@tonalzone.id");
 
-    const initialRole = email.includes("admin")
+    const initialRole = isExplicitAdminEmail(email)
       ? "ADMIN"
       : isSpecialOfficial
       ? "SELLER"
@@ -257,19 +258,16 @@ export async function signInUser(data: { email: string; passwordRaw: string }): 
     let authUserMeta = authData?.user?.user_metadata || {};
 
     if (authError || !authData.user) {
-      // Check database fallback
+      // Check database fallback only with valid stored password hash
       const dbFallback = await userRepo.findByEmail(email);
       if (dbFallback) {
         const storedHash = (dbFallback as any).passwordHash;
-        const isMatch =
-          !storedHash ||
-          storedHash === "hashed" ||
-          verifyPassword(password, storedHash);
+        const isMatch = Boolean(storedHash && storedHash !== "hashed" && verifyPassword(password, storedHash));
 
         if (isMatch) {
           userId = dbFallback.id;
         } else {
-          return { success: false, error: "Kata sandi salah. Silakan periksa kembali kata sandi Anda." };
+          return { success: false, error: "Kata sandi salah atau belum terdaftar. Silakan periksa kembali kata sandi Anda." };
         }
       } else {
         return { success: false, error: authError?.message || "Email atau kata sandi tidak cocok." };
@@ -289,7 +287,7 @@ export async function signInUser(data: { email: string; passwordRaw: string }): 
         id: userId,
         email,
         name: authUserMeta.full_name || authUserMeta.name || email.split("@")[0],
-        role: email.includes("admin") ? "ADMIN" : isSpecialOfficial ? "SELLER" : "BUYER",
+        role: isExplicitAdminEmail(email) ? "ADMIN" : isSpecialOfficial ? "SELLER" : "BUYER",
         location: authUserMeta.location || "Indonesia",
         language: authUserMeta.language || "id",
         tuningPreference: authUserMeta.tuning_preference || "Reference / Neutral",
@@ -304,9 +302,11 @@ export async function signInUser(data: { email: string; passwordRaw: string }): 
     const isExplicitSellerRole = dbUser?.role === "SELLER";
 
     const isSeller = Boolean(hasApprovedStore || isExplicitSellerRole || isSpecialOfficial);
-    const role = (isSeller
-      ? (dbUser?.role === "ADMIN" ? "ADMIN" : "SELLER")
-      : (dbUser?.role || (email.includes("admin") ? "ADMIN" : "BUYER"))) as any;
+    const role = (isExplicitAdminEmail(email) || dbUser?.role === "ADMIN"
+      ? "ADMIN"
+      : isSeller
+      ? "SELLER"
+      : (dbUser?.role || "BUYER")) as any;
 
     const resolvedBrandName = isOfficialBrand
       ? detectedBrand || dbUser?.store?.brandName || "MOONDROP"
@@ -380,7 +380,7 @@ export async function getAuthSession(): Promise<AuthSessionResponse> {
               payload.email === "seller@soundstage.id";
             const hasApprovedStore = dbUser.store?.status === "APPROVED";
             const isExplicitSeller = dbUser.role === "SELLER";
-            const isUserAdmin = dbUser.role === "ADMIN" || payload.email.includes("valenandrasatya") || payload.email.includes("admin");
+            const isUserAdmin = dbUser.role === "ADMIN" || isExplicitAdminEmail(payload.email);
 
             if (isUserAdmin) {
               payload.role = "ADMIN";
@@ -420,7 +420,7 @@ export async function getAuthSession(): Promise<AuthSessionResponse> {
               });
             } catch {}
           }
-          if (payload.email.includes("valenandra") || payload.email.includes("admin")) {
+          if (isExplicitAdminEmail(payload.email)) {
             payload.role = "ADMIN";
             payload.isSeller = true;
             payload.sellerStatus = "APPROVED";
@@ -449,9 +449,11 @@ export async function getAuthSession(): Promise<AuthSessionResponse> {
       const isExplicitSeller = dbUser?.role === "SELLER";
       const isSeller = Boolean(hasApprovedStore || isExplicitSeller || isSpecialOfficial);
 
-      const finalRole = isSeller
-        ? (dbUser?.role === "ADMIN" ? "ADMIN" : "SELLER")
-        : (dbUser?.role || (email.includes("admin") || email.includes("valenandra") ? "ADMIN" : "BUYER"));
+      const finalRole = isExplicitAdminEmail(email) || dbUser?.role === "ADMIN"
+        ? "ADMIN"
+        : isSeller
+        ? "SELLER"
+        : (dbUser?.role || "BUYER");
 
       const resolvedAvatar = (dbUser?.avatar && dbUser.avatar !== "/placeholder.svg")
         ? dbUser.avatar
@@ -462,7 +464,7 @@ export async function getAuthSession(): Promise<AuthSessionResponse> {
         name: dbUser?.name || meta.full_name || meta.name || email.split("@")[0],
         email,
         avatar: sanitizeAvatarForCookie(resolvedAvatar),
-        role: finalRole,
+        role: finalRole as "BUYER" | "SELLER" | "ADMIN" | "BRAND",
         isSeller,
         sellerStatus: dbUser?.store?.status || (isSpecialOfficial ? "APPROVED" : "NONE"),
         tuning: dbUser?.tuningPreference || meta.tuning_preference || "Reference / Neutral",
@@ -491,6 +493,49 @@ export async function getAuthSession(): Promise<AuthSessionResponse> {
   } catch (error: unknown) {
     return { success: false };
   }
+}
+
+export async function signInDemoUser(role: "buyer" | "seller"): Promise<AuthSessionResponse> {
+  const email = role === "seller" ? "seller@soundstage.id" : "member@tonalzone.id";
+  const dbUser = await userRepo.findByEmail(email);
+  const userPayload =
+    role === "seller"
+      ? {
+          id: dbUser?.id || "usr-demo-seller",
+          name: dbUser?.name || "Soundstage ID",
+          email,
+          avatar: "/placeholder.svg",
+          role: "SELLER" as const,
+          isSeller: true,
+          sellerStatus: "APPROVED",
+          storeId: dbUser?.store?.id || "store-moondrop-official",
+          storeName: dbUser?.store?.storeName || "MOONDROP Official Flagship Store",
+          tuning: dbUser?.tuningPreference || "Harman Target 2019",
+          location: dbUser?.location || "Indonesia",
+          language: dbUser?.language || "id",
+        }
+      : {
+          id: dbUser?.id || "usr-demo-buyer",
+          name: dbUser?.name || "Audiophile Member",
+          email,
+          avatar: "/placeholder.svg",
+          role: "BUYER" as const,
+          isSeller: false,
+          sellerStatus: "NONE",
+          tuning: dbUser?.tuningPreference || "Reference / Neutral",
+          location: dbUser?.location || "Indonesia",
+          language: dbUser?.language || "id",
+        };
+
+  const cookieStore = await cookies();
+  const signedToken = signSession(userPayload);
+  cookieStore.set("tonalzone_session", encodeURIComponent(signedToken), {
+    path: "/",
+    maxAge: 60 * 60 * 24 * 7,
+    sameSite: "lax",
+  });
+
+  return { success: true, user: userPayload };
 }
 
 export async function signOutUser(): Promise<{ success: boolean }> {

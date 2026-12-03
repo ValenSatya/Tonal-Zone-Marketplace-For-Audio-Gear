@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
 import { voucherRepo } from "@/lib/supabase-db";
+import { requireRole } from "@/lib/auth/guard";
 
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const auth = await requireRole(["ADMIN"]);
+  if (auth.error) return auth.error;
+
   try {
     const { id } = await params;
     const body = await request.json();
@@ -52,6 +56,9 @@ export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const auth = await requireRole(["ADMIN"]);
+  if (auth.error) return auth.error;
+
   try {
     const { id } = await params;
     const success = await voucherRepo.delete(id);

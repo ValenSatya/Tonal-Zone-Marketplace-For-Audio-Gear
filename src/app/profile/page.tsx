@@ -12,10 +12,10 @@ import { motion, AnimatePresence } from "framer-motion";
 import { KeyboardArrowRight } from "@/components/ui/keyboard-arrow";
 
 const PRESET_AVATARS = [
-  { id: "studio", name: "Studio Engineer", url: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80" },
-  { id: "audiophile", name: "Acoustic Master", url: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&auto=format&fit=crop&q=80" },
-  { id: "vinyl", name: "Vinyl Collector", url: "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=400&auto=format&fit=crop&q=80" },
-  { id: "minimal", name: "Monochrome Vault", url: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=400&auto=format&fit=crop&q=80" },
+  { id: "studio", name: "Studio Engineer", url: "/model-iem-untuk-hero.webp" },
+  { id: "audiophile", name: "Acoustic Master", url: "/hero-blessing-3.jpg" },
+  { id: "vinyl", name: "Stage Monitor", url: "/hero-blessing-3-right.jpg" },
+  { id: "minimal", name: "Reference Studio", url: "/hero-banner.jpg" },
 ];
 
 function compressImage(file: File, maxWidth = 400, maxHeight = 400, quality = 0.85): Promise<string> {
@@ -205,7 +205,7 @@ export default function ProfilePage() {
                 <div
                   className={`w-2 h-2 rounded-full ${
                     statusMessage.type === "success"
-                      ? "bg-[#BFDD25] shadow-[0_0_8px_rgba(191,221,37,0.8)]"
+                      ? "bg-[#BFDD25]"
                       : "bg-red-400"
                   }`}
                 />
@@ -303,7 +303,7 @@ export default function ProfilePage() {
 
             <Link
               href="/settings"
-              className="px-6 py-3 bg-[#BFDD25] hover:bg-[#aecd20] text-black font-mono font-bold text-xs uppercase tracking-wider rounded-full transition-all shadow-[0_0_12px_rgba(191,221,37,0.3)] shrink-0 inline-flex items-center gap-1.5 group"
+              className="px-6 py-3 bg-[#BFDD25] hover:bg-[#aecd20] text-black font-mono font-bold text-xs uppercase tracking-wider rounded-full transition-all shrink-0 inline-flex items-center gap-1.5 group"
             >
               <span>{t("settings.title")}</span>
               <KeyboardArrowRight className="w-3.5 h-3.5 stroke-[2.5] group-hover:translate-x-0.5 transition-transform" />
@@ -333,7 +333,7 @@ export default function ProfilePage() {
                 VIP STATUS
               </span>
               <div className="flex items-center gap-2 mb-1">
-                <span className="w-2 h-2 rounded-full bg-[#BFDD25] shadow-[0_0_8px_rgba(191,221,37,0.8)]" />
+                <span className="w-2 h-2 rounded-full bg-[#BFDD25]" />
                 <h4 className="font-heading text-2xl font-bold text-[#BFDD25]">ACTIVE</h4>
               </div>
               <p className="font-sans text-xs text-[#888888]">Free express worldwide shipping & 15% discount active</p>
@@ -438,7 +438,7 @@ export default function ProfilePage() {
                   <button
                     type="submit"
                     disabled={isUploading || !customUrlInput.trim()}
-                    className="px-5 py-2.5 bg-[#BFDD25] hover:bg-[#aecd20] text-black rounded-full text-xs font-mono font-bold uppercase transition-all cursor-pointer disabled:opacity-40 shadow-[0_0_10px_rgba(191,221,37,0.25)]"
+                    className="px-5 py-2.5 bg-[#BFDD25] hover:bg-[#aecd20] text-black rounded-full text-xs font-mono font-bold uppercase transition-all cursor-pointer disabled:opacity-40"
                   >
                     Terapkan
                   </button>

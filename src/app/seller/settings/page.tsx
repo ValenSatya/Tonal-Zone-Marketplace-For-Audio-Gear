@@ -380,13 +380,13 @@ export default function SellerSettingsPage() {
     <div className="space-y-6">
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
-        <div>
-          <div className="flex items-center gap-2.5">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-xl sm:text-2xl font-bold font-sans tracking-tight text-white">
               {isEn ? "Store Settings & Operations" : "Pengaturan Toko & Operasional"}
             </h1>
-            <span className="px-3 py-1 rounded-full text-[10px] font-mono font-medium bg-[#141414] text-[#D4D4D8] flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#BFDD25] shadow-[0_0_8px_rgba(191,221,37,0.6)]" />
+            <span className="px-3 py-1 rounded-full text-[10px] font-mono font-medium bg-[#141414] text-[#D4D4D8] inline-flex items-center gap-1.5 shrink-0">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#BFDD25]" />
               {storeData.storeType === "OFFICIAL_BRAND" ? "OFFICIAL BRAND" : "VERIFIED MERCHANT"}
             </span>
           </div>
@@ -399,19 +399,19 @@ export default function SellerSettingsPage() {
 
         <Link
           href="/seller/chat"
-          className="px-5 py-2.5 rounded-full bg-[#161616] hover:bg-[#202020] text-xs font-semibold text-white flex items-center gap-2 transition-all self-start sm:self-auto"
+          className="px-5 py-2.5 rounded-full bg-[#161616] hover:bg-[#202020] text-xs font-semibold text-white flex items-center gap-2 transition-all self-start sm:self-auto shrink-0"
         >
           <MessageSquare className="w-4 h-4 text-[#BFDD25]" />
-          <span>Buka Portal Chat Seller</span>
+          <span>{isEn ? "Open Seller Chat" : "Buka Portal Chat Seller"}</span>
         </Link>
       </div>
 
       {/* Settings Tab Switcher */}
-      <div className="flex rounded-full bg-[#121212] p-1 gap-1 max-w-md">
+      <div className="flex overflow-x-auto no-scrollbar rounded-full bg-[#121212] p-1 gap-1 w-full sm:max-w-md">
         <button
           type="button"
           onClick={() => setActiveTab("profile")}
-          className={`flex-1 py-2 px-4 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+          className={`flex-1 py-2 px-4 rounded-full text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
             activeTab === "profile"
               ? "bg-[#242424] text-white"
               : "text-[#71717A] hover:text-white"
@@ -422,13 +422,13 @@ export default function SellerSettingsPage() {
         <button
           type="button"
           onClick={() => setActiveTab("chat")}
-          className={`flex-1 py-2 px-4 rounded-full text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+          className={`flex-1 py-2 px-4 rounded-full text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
             activeTab === "chat"
               ? "bg-[#242424] text-white"
               : "text-[#71717A] hover:text-white"
           }`}
         >
-          <MessageSquare className="w-3.5 h-3.5 text-[#BFDD25]" />
+          <MessageSquare className="w-3.5 h-3.5 text-[#BFDD25] shrink-0" />
           <span>{isEn ? "Chat & Operating Hours" : "Chat & Jam Operasional"}</span>
         </button>
       </div>
@@ -562,12 +562,12 @@ export default function SellerSettingsPage() {
               <label className="block text-[11px] font-mono text-[#71717A] uppercase tracking-wider mb-2">
                 {isEn ? "Store Operating Account Type" : "Tipe Akun Operasional Toko"}
               </label>
-              <div className="w-full bg-[#121212] rounded-xl px-4 py-3 text-xs font-mono text-white flex items-center justify-between">
-                <span className="flex items-center gap-2.5 font-semibold">
-                  <span className={`w-2 h-2 rounded-full ${storeData.storeType === "OFFICIAL_BRAND" ? "bg-[#BFDD25] shadow-[0_0_8px_rgba(191,221,37,0.8)]" : "bg-emerald-400"}`} />
-                  {storeData.storeType === "OFFICIAL_BRAND" ? "OFFICIAL BRAND MANUFACTURER (Pabrikan Resmi)" : "RETAIL MERCHANT (Toko Retail Audio)"}
+              <div className="w-full bg-[#121212] rounded-xl px-4 py-3 text-xs font-mono text-white flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <span className="flex items-center gap-2.5 font-semibold min-w-0">
+                  <span className={`w-2 h-2 rounded-full shrink-0 ${storeData.storeType === "OFFICIAL_BRAND" ? "bg-[#BFDD25]" : "bg-emerald-400"}`} />
+                  <span className="break-words">{storeData.storeType === "OFFICIAL_BRAND" ? "OFFICIAL BRAND MANUFACTURER (Pabrikan Resmi)" : "RETAIL MERCHANT (Toko Retail Audio)"}</span>
                 </span>
-                <span className="text-[10px] text-[#BFDD25] bg-[#141F17] px-2.5 py-0.5 rounded-full font-mono">
+                <span className="text-[10px] text-[#BFDD25] bg-[#141F17] px-2.5 py-0.5 rounded-full font-mono self-start sm:self-auto shrink-0">
                   {storeData.storeType === "OFFICIAL_BRAND" ? "VERIFIED BRAND" : "VERIFIED STORE"}
                 </span>
               </div>
@@ -715,13 +715,13 @@ export default function SellerSettingsPage() {
       {/* Card 3: Official Brand Suite (Acoustic Philosophy & Reseller Network) */}
       {storeData.storeType === "OFFICIAL_BRAND" && (
         <div className="bg-[#0A0A0A] rounded-2xl p-6 sm:p-7 space-y-6">
-          <div className="flex items-center justify-between pb-2">
-            <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
+            <div className="flex items-center gap-2.5 min-w-0">
               <h3 className="text-xs font-bold font-sans text-white uppercase tracking-wider">
                 {isEn ? "Official Brand Suite: Acoustic Target & Reseller Licensing" : "Hub Brand Resmi: Target Kurva Suara & Jaringan Reseller"}
               </h3>
             </div>
-            <span className="px-3 py-1 rounded-full text-[10px] font-mono text-white bg-[#141414]">
+            <span className="px-3 py-1 rounded-full text-[10px] font-mono text-white bg-[#141414] shrink-0">
               MOONDROP GLOBAL MASTER CATALOG
             </span>
           </div>
@@ -938,7 +938,7 @@ export default function SellerSettingsPage() {
                 {chatSettings?.templates?.map((tpl: any) => (
                   <div
                     key={tpl.id}
-                    className="p-4 rounded-xl bg-[#141414] flex flex-col justify-between gap-2.5 border border-[#1F1F1F]"
+                    className="p-4 rounded-xl bg-[#141414] hover:bg-[#191919] transition-colors flex flex-col justify-between gap-2.5"
                   >
                     <div className="space-y-1">
                       <div className="flex items-center justify-between gap-2">

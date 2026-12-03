@@ -6,59 +6,57 @@
 ---
 
 ## 1. Aturan Wajib (Golden Rules & Design Language)
-1. **STRICTLY DO NOT USE PLAYWRIGHT MCP**: User yang akan mengetes langsung di browser (http://localhost:3000). Jangan pernah jalankan tool MCP Playwright/browser testing otomatis.
-2. **Desain & Estetika (Swiss Editorial Minimalism & Industrial Noir)**:
-   - **Palet Warna**: Dominan Hitam `#000000`, Abu Gelap `#0d0d0d` / `#141414`, Border Halus `#222222` / `#262626`, dan Putih.
-   - **Warna Aksen (`#BFDD25` / Lime)**: Digunakan **SANGAT MINIMAL & SELEKTIF**. HANYA untuk CTA krusial (Tombol Sign In, Tombol Utama Hero, Logo). Jangan gunakan untuk border kartu, badge acak, atau tombol sekunder.
-   - **Bentuk (Corner Radius)**: Tombol menggunakan pill kapsul (`rounded-full`), modal dan kartu menggunakan lekukan halus (`rounded-2xl` / `rounded-xl`). **JANGAN** gunakan kotak kaku tajam (`rounded-none`).
-3. **Efisiensi Token**: Komunikasi ringkas, padat, straight to the point, dan fokus pada eksekusi kode.
+1. **STRICTLY DO NOT USE PLAYWRIGHT MCP**: User yang akan mengetes langsung di browser (`http://localhost:3000`). Jangan pernah jalankan tool MCP Playwright/browser testing otomatis.
+2. **Desain & Estetika (Tonal Depth / Zero-Stroke + Rounded Rectangle)**:
+   - Rujukan lengkap ada di `Tonal_Zone_Design_Guide.md`.
+   - **Palet Warna & Surface Hierarchy**: Kanvas utama `#030303`, lapisan gelap bertingkat `#0A0A0A` / `#121212` / `#141414` / `#181818` / `#1f1f1f`, teks `#FAF9F6` / `#D1D1D6` / `#888888`, serta container foto produk `#F4F4F6`.
+   - **Zero-Border / Tanpa Outline & No Glow**: Elemen card, input, dropdown, dan tombol gelap (`#141414`, `#1f1f1f`, dll.) **TIDAK boleh memakai border, stroke, atau glow**. Pemisahan elemen dilakukan murni dengan kontras *surface color*.
+   - **Rounded Rectangle & Pill**: Modal, card, dan container menggunakan lekukan terukur **`8px–18px`** (`rounded-lg`, `rounded-xl`, `rounded-2xl`, `rounded-[20px]`), sedangkan tombol CTA, tab, badge, dan pagination menggunakan kapsul (`rounded-full`). **DILARANG** memakai kotak sudut tajam (`rounded-none`).
+   - **Warna Aksen (`#BFDD25` / Lime)**: Digunakan **SANGAT MINIMAL & SELEKTIF** (maksimal 1–2 elemen per viewport: Logo, CTA Utama Hero/Login, atau indikator tab aktif). Jangan gunakan untuk border kartu, badge acak, atau background section.
+3. **Efisiensi Token & Kebersihan Kode**: Komunikasi ringkas, padat, *straight to the point*, gunakan ID generator terpusat (`src/lib/id-generator.ts`), dan hindari duplikasi logika.
 
 ---
 
 ## 2. Arsitektur Data & Persistence
-Next.js 14 App Router berbasis Client-Side State + localStorage + Custom Event Bus:
+Next.js App Router berbasis **Supabase Live Database + SQLite/Prisma Fallback + Real-Time Event Bus**:
+- **Primary Catalog Source (`src/lib/products-db.ts`)**: `fetchProductsFromDb()` mengambil katalog langsung dari tabel `Product` Supabase tanpa menyuntikkan item `FALLBACK_CATALOG` tambahan saat database tersedia; dilengkapi TTL cache (`tonalzone_cached_catalog_v5`), validasi URL gambar (`DEAD_IMAGE_PATTERNS`), dan pengelompokan model multi-penjual (`groupProductsByModel`).
 - `tonalzone_user`: State sesi pengguna (Buyer, Seller, Admin).
 - `tonalzone_custom_products`: Produk yang diunggah Seller (`PENDING`, `APPROVED`, `REJECTED`).
 - `tonalzone_admin_products`: Override harga, stok, dan status approval oleh Admin.
-- `tonalzone_admin_banners`: CMS Banner promo (Hero, Flash Sale, dll).
+- `tonalzone_admin_banners` / `landing_config`: CMS Banner promo & kurasi landing page.
 - `tonalzone_cart`: Keranjang belanja buyer.
-- **Realtime Event Bus**: Setiap perubahan di admin/seller menembakkan Custom Event `productsUpdated` dan `bannersUpdated`. Halaman buyer (`/collection`, `/search`, `FigmaHero`) memasang listener untuk auto-refresh UI seketika tanpa reload browser.
+- **Realtime Event Bus**: Setiap perubahan di admin/seller menembakkan Custom Event `productsUpdated`, `bannersUpdated`, `systemSettingsUpdated`, serta `BroadcastChannel` (`tonalzone_catalog_sync`) agar halaman buyer auto-refresh seketika.
 
 ---
 
 ## 3. Fitur yang Sudah Selesai (Completed)
 1. **Auth & UI Polish**:
    - `Navbar.tsx`: Modal konfirmasi logout modern (`rounded-2xl`, pill button), tombol login beraksen `#BFDD25`.
-   - `/login`: Sign in form, submit button aksen `#BFDD25`.
-   - `/signup`: Step 1-3 bersih dark aesthetic, pill buttons, genre cards `rounded-xl` dengan radio check.
-2. **Dedicated Payment Page (`/checkout/payment`)**:
-   - Halaman mandiri pembayaran dengan QRIS asli, countdown timer, breakdown biaya.
-   - Mengunci metode pembayaran (untuk ganti metode harus batalkan pesanan; ada modal batal yang mengembalikan barang ke keranjang dan redirect ke `/checkout`).
-3. **Integrasi Admin CMS & Storefront**:
+   - `/login` & `/signup`: Form bersih dark aesthetic zero-border, pill buttons, preference cards `rounded-xl`.
+2. **Dedicated Payment Page (`/checkout/payment`) & Midtrans Integration**:
+   - Halaman mandiri pembayaran dengan QRIS, countdown timer, breakdown biaya.
+   - Penguncian metode pembayaran dengan modal batal yang mengembalikan barang ke keranjang dan redirect ke `/checkout`.
+3. **Integrasi Admin CMS, Katalog Live Supabase & Storefront**:
    - Hero Banner terhubung dinamis ke CMS banner admin dengan fallback Chu III.
-   - Upload produk seller otomatis berstatus PENDING dan masuk ke admin approvals.
-   - Hanya produk APPROVED yang muncul di storefront buyer (/collection, /search, detail produk).
-   - Override harga dan stok oleh Admin langsung berpengaruh ke katalog buyer.
-4. **Pengaturan Rekber & Platform Fee Dinamis (/admin/config/system <-> /checkout)**:
-   - Hubungkan `systemSettings` (`escrowFeePercent` default 1.5%, `inspectionWindowHours` default 48 jam) melalui `AdminDataContext` dan `localStorage` (`tonalzone_system_settings`).
-   - Persentase biaya penanganan rekber dihitung secara dinamis dari subtotal belanja pada `/checkout` (menggantikan nilai hardcoded $0.10).
-   - Masa garansi uji coba akustik pada box garansi dan halaman pembayaran `/checkout/payment` otomatis tersinkronisasi dengan konfigurasi admin.
-   - Event bus realtime (`systemSettingsUpdated`) untuk pembaruan instan tanpa refresh.
+   - Upload produk seller berstatus `PENDING` dan masuk ke moderasi admin; hanya produk `APPROVED` yang tampil di storefront.
+   - Sinkronisasi katalog murni berbasis record Supabase + pembersihan produk dummy Unsplash & URL gambar mati.
+   - Generator ID terstandarisasi di `src/lib/id-generator.ts` (`prod-`, `ORD-`, `usr-`, `store-`, `brd-`, `cat-`, dll.).
+4. **Pengaturan Rekber & Platform Fee Dinamis (`/admin/config/system` <-> `/checkout`)**:
+   - `escrowFeePercent` (default `1.5%`) dan `inspectionWindowHours` (default `48 jam`) tersinkronisasi realtime lewat `AdminDataContext` dan event `systemSettingsUpdated`.
 
 ---
 
 ## 4. Antrean Roadmap Fitur Berikutnya
 
-- [x] **POIN 3: Fungsionalkan Pengaturan Rekber / Platform Fee (/admin/config/system <-> /checkout)**
-  - Hubungkan escrowFeePercent (default 1.5%) dan inspectionWindowHours (default 48 jam) dari AdminDataContext.
-  - Pada src/app/checkout/page.tsx, ganti biaya penanganan hardcoded ($0.10) menjadi persentase dinamis yang dihitung dari total belanja berdasarkan konfigurasi admin.
+- [x] **POIN 3: Fungsionalkan Pengaturan Rekber / Platform Fee (`/admin/config/system` <-> `/checkout`)**
+  - Menghubungkan `escrowFeePercent` dan `inspectionWindowHours` secara dinamis pada perhitungan checkout & box garansi.
 
-- [ ] **POIN 4: Sinkronisasi Ekspedisi & Ongkir (/admin/logistics/couriers <-> /checkout)**
-  - Hubungkan daftar kurir aktif daricouriers di AdminDataContext ke pilihan pengiriman di src/app/checkout/page.tsx.
+- [ ] **POIN 4: Sinkronisasi Ekspedisi & Ongkir (`/admin/logistics/couriers` <-> `/checkout`)**
+  - Hubungkan daftar kurir aktif dari `couriers` di `AdminDataContext` ke pilihan pengiriman di `src/app/checkout/page.tsx`.
   - Jika kurir dinonaktifkan di admin, kurir tersebut hilang dari opsi checkout buyer.
 
-- [ ] **POIN 5: Real Escrow Payouts (/admin/transactions <-> Seller Wallet)**
-  - Buat aksi admin 'Release Payout' / pencairan dana rekber benar-benar menambah saldo dompet seller (seller_wallet) dan mencatat riwayat mutasi dana.
+- [ ] **POIN 5: Real Escrow Payouts (`/admin/transactions` <-> Seller Wallet)**
+  - Buat aksi admin *Release Payout* / pencairan dana rekber benar-benar menambah saldo dompet seller (`seller_wallet`) dan mencatat riwayat mutasi dana.
 
-- [ ] **POIN 6: Content Policy Anti-Counterfeit Validation (/admin/config/content <-> Seller Product Form)**
-  - Validasi kata kunci terlarang ('fake', 'kw', 'clone', 'oem') saat seller menginput produk baru di /seller/products/new.
+- [ ] **POIN 6: Content Policy Anti-Counterfeit Validation (`/admin/config/content` <-> Seller Product Form)**
+  - Validasi kata kunci terlarang (`fake`, `kw`, `clone`, `oem`) saat seller menginput produk baru di `/seller/products/new`.

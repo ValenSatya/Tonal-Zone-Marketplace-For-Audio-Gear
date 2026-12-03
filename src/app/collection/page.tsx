@@ -186,8 +186,20 @@ export default function CollectionPage() {
       } catch (e) {}
     }
 
+    const handleStorageSync = (e: StorageEvent) => {
+      if (
+        !e.key ||
+        e.key === "tonalzone_catalog_sync_event" ||
+        e.key === "tonalzone_custom_products" ||
+        e.key === "tonalzone_admin_products" ||
+        e.key === "tonalzone_products_cache_v5"
+      ) {
+        handleSync();
+      }
+    };
+
     window.addEventListener("productsUpdated", handleSync);
-    window.addEventListener("storage", handleSync);
+    window.addEventListener("storage", handleStorageSync);
     return () => {
       if (channel) {
         try {
@@ -195,7 +207,7 @@ export default function CollectionPage() {
         } catch (e) {}
       }
       window.removeEventListener("productsUpdated", handleSync);
-      window.removeEventListener("storage", handleSync);
+      window.removeEventListener("storage", handleStorageSync);
     };
   }, []);
 
@@ -362,7 +374,7 @@ export default function CollectionPage() {
       <Navbar />
 
       {/* 2. Top Title Hero Section with Cinematic Audio Gear Background */}
-      <section className="w-full relative border-b border-[#1c1c1c] overflow-hidden min-h-[380px] md:min-h-[460px] flex items-end pb-14 pt-20 px-5 sm:px-8 lg:px-12 bg-[#030303]">
+      <section className="w-full relative overflow-hidden min-h-[260px] sm:min-h-[360px] md:min-h-[440px] flex items-end pb-10 sm:pb-14 pt-16 sm:pt-20 px-5 sm:px-8 lg:px-12 bg-[#030303]">
         {/* Background Image with Crisp Audio Gear Visibility */}
         <div className="absolute inset-0 z-0 select-none pointer-events-none">
           <img
@@ -370,14 +382,14 @@ export default function CollectionPage() {
             alt="High-fidelity audio gear setup"
             className="w-full h-full object-cover object-center opacity-85 md:opacity-90"
           />
-          {/* Targeted Vignette: Darken Left for Title & Bottom for Border Blend */}
+          {/* Targeted Vignette */}
           <div className="absolute inset-0 bg-gradient-to-r from-[#080808] via-[#080808]/75 md:via-[#080808]/60 to-transparent" />
           <div className="absolute inset-0 bg-gradient-to-t from-[#080808] via-[#080808]/30 to-black/40" />
         </div>
 
-        <div className="max-w-[1360px] mx-auto w-full relative z-10 flex flex-col lg:flex-row justify-between items-start lg:items-end gap-10">
+        <div className="max-w-[1360px] mx-auto w-full relative z-10 flex flex-col lg:flex-row justify-between items-start lg:items-end gap-6 sm:gap-10">
           <div>
-            <h1 className="font-heading text-6xl md:text-8xl lg:text-[104px] font-bold uppercase tracking-tight text-[#FAF9F6] leading-[0.88] select-none drop-shadow-[0_4px_20px_rgba(0,0,0,0.9)]">
+            <h1 className="font-heading text-5xl sm:text-7xl lg:text-[104px] font-bold uppercase tracking-tight text-[#FAF9F6] leading-[0.88] select-none drop-shadow-[0_4px_20px_rgba(0,0,0,0.9)]">
               OUR
               <br />
               COLLECTION
@@ -393,7 +405,7 @@ export default function CollectionPage() {
       </section>
 
       {/* 3. Shop by Category Tabs Bar (Clean Pill Tabs, Zero Borders) */}
-      <section className="w-full bg-[#030303] border-b border-[#1c1c1c]">
+      <section className="w-full bg-[#080808]">
         <div className="max-w-[1360px] mx-auto px-5 sm:px-8 lg:px-12 py-3 sm:py-4 flex items-center justify-between gap-4 sm:gap-8">
           <div className="flex items-center gap-2.5 sm:gap-3 overflow-x-auto no-scrollbar flex-1 py-1">
             <span className="text-[10px] sm:text-[11px] uppercase font-mono tracking-[0.2em] text-[#555555] font-bold shrink-0 mr-2">
@@ -489,7 +501,7 @@ export default function CollectionPage() {
       </section>
 
       {/* 4. Main Content (Filters Sidebar + Product Grid) */}
-      <section className="max-w-[1360px] mx-auto px-5 sm:px-8 lg:px-12 py-6 sm:py-12 w-full flex-1 relative overflow-hidden">
+      <section className="max-w-[1360px] mx-auto px-5 sm:px-8 lg:px-12 py-6 sm:py-12 w-full flex-1 relative overflow-x-clip">
         <div className="flex flex-col lg:flex-row gap-6 lg:gap-12 items-start w-full">
           {/* LEFT SIDEBAR FILTERS */}
           <AnimatePresence initial={false}>

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { chatRepo } from "@/lib/supabase-db";
+import { requireAuth } from "@/lib/auth/guard";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -13,6 +14,9 @@ export async function GET(
   request: Request,
   { params }: RouteParams
 ) {
+  const auth = await requireAuth();
+  if (auth.error) return auth.error;
+
   try {
     const { id } = await params;
     const conversationId = id?.trim();
@@ -29,6 +33,18 @@ export async function GET(
       return NextResponse.json(
         { success: false, error: "Conversation not found." },
         { status: 404 }
+      );
+    }
+
+    const isParticipant =
+      auth.user.role === "ADMIN" ||
+      conversation.buyerEmail?.toLowerCase() === auth.user.email.toLowerCase() ||
+      (Boolean(auth.user.storeId) && conversation.storeId === auth.user.storeId);
+
+    if (!isParticipant) {
+      return NextResponse.json(
+        { success: false, error: "Akses ditolak ke percakapan ini." },
+        { status: 403 }
       );
     }
 
@@ -59,6 +75,9 @@ export async function PATCH(
   request: Request,
   { params }: RouteParams
 ) {
+  const auth = await requireAuth();
+  if (auth.error) return auth.error;
+
   try {
     const { id } = await params;
     const conversationId = id?.trim();
@@ -69,6 +88,26 @@ export async function PATCH(
       return NextResponse.json(
         { success: false, error: "Conversation ID is required." },
         { status: 400 }
+      );
+    }
+
+    const existingConv = await chatRepo.getConversationById(conversationId);
+    if (!existingConv) {
+      return NextResponse.json(
+        { success: false, error: "Conversation not found." },
+        { status: 404 }
+      );
+    }
+
+    const isParticipant =
+      auth.user.role === "ADMIN" ||
+      existingConv.buyerEmail?.toLowerCase() === auth.user.email.toLowerCase() ||
+      (Boolean(auth.user.storeId) && existingConv.storeId === auth.user.storeId);
+
+    if (!isParticipant) {
+      return NextResponse.json(
+        { success: false, error: "Akses ditolak." },
+        { status: 403 }
       );
     }
 

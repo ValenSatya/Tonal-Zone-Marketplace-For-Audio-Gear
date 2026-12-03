@@ -2,7 +2,7 @@
 
 import { userRepo } from "@/lib/supabase-db";
 import { cookies } from "next/headers";
-import { sanitizeAvatarForCookie } from "@/lib/auth/roles";
+import { sanitizeAvatarForCookie, isExplicitAdminEmail } from "@/lib/auth/roles";
 import { verifySession, signSession } from "@/lib/auth/security";
 
 export interface UpdateProfileInput {
@@ -25,11 +25,11 @@ export async function updateUserProfile(data: UpdateProfileInput) {
       currentSession = verifySession(rawSession);
     }
 
-    const email = (data.email || currentSession?.email || "").trim().toLowerCase();
-
-    if (!email) {
-      return { success: false, error: "Email pengguna tidak teridentifikasi." };
+    if (!currentSession?.email) {
+      return { success: false, error: "Sesi autentikasi tidak valid. Silakan masuk kembali." };
     }
+
+    const email = String(currentSession.email).trim().toLowerCase();
 
     // 1. Update in Supabase Database directly
     let dbUser = await userRepo.findByEmail(email);
@@ -50,7 +50,7 @@ export async function updateUserProfile(data: UpdateProfileInput) {
         location: data.location || "Indonesia",
         language: data.language || "id",
         tuningPreference: data.tuningPreference || "Reference / Neutral",
-        role: email.includes("admin") ? "ADMIN" : email.endsWith("@tonalzone.id") ? "SELLER" : "BUYER",
+        role: isExplicitAdminEmail(email) ? "ADMIN" : email.endsWith("@tonalzone.id") ? "SELLER" : "BUYER",
       });
     }
 

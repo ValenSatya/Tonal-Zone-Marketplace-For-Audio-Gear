@@ -76,6 +76,14 @@ export default function ProductCard({
           decoding="async"
           onError={(e) => {
             const target = e.currentTarget;
+            if (!target.dataset.fallbackTried) {
+              target.dataset.fallbackTried = "1";
+              const localFallback = resolveOfflineImage(undefined, product.category, product.name, product.id);
+              if (localFallback && !target.src.endsWith(localFallback)) {
+                target.src = localFallback;
+                return;
+              }
+            }
             if (!target.src.includes("fallback-product.svg")) {
               target.src = "/images/fallback-product.svg";
             }
@@ -95,7 +103,7 @@ export default function ProductCard({
         {/* Out of Stock Subtle Overlay Pill */}
         {isOutOfStock && (
           <div className="absolute inset-0 bg-black/60 backdrop-blur-[1px] flex items-center justify-center z-10 p-2">
-            <span className="px-3.5 py-1.5 rounded-full bg-[#121212] border border-white/20 text-[9px] sm:text-[10px] font-sans font-bold text-zinc-300 tracking-widest uppercase shadow-2xl leading-none">
+            <span className="px-3.5 py-1.5 rounded-full bg-[#141414] text-[9px] sm:text-[10px] font-sans font-bold text-zinc-300 tracking-widest uppercase shadow-2xl leading-none">
               Out of Stock
             </span>
           </div>

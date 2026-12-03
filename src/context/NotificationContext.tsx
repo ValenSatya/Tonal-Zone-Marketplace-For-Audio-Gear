@@ -70,7 +70,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
   // Fetch notifications from real backend API for current logged-in user
   const refreshNotifications = useCallback(async () => {
     try {
-      let email = "all";
+      let email = "";
       let storeId: string | undefined = undefined;
 
       if (typeof window !== "undefined") {
@@ -82,6 +82,11 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
             if (u?.store?.id || u?.storeId) storeId = u?.store?.id || u?.storeId;
           } catch {}
         }
+      }
+
+      if (!email) {
+        setIsLoading(false);
+        return;
       }
 
       const params = new URLSearchParams({ email });

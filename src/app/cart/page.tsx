@@ -205,7 +205,7 @@ export default function CartPage() {
       </section>
 
       {/* Main Cart Section */}
-      <section className="flex-grow w-full py-6 pb-20 px-5 sm:px-8 lg:px-12">
+      <section className={`flex-grow w-full py-6 px-5 sm:px-8 lg:px-12 ${items.length > 0 ? "pb-32 lg:pb-20" : "pb-20"}`}>
         <div className="max-w-[1360px] mx-auto">
           {items.length > 0 ? (
             <div className="flex flex-col lg:flex-row gap-8 items-start">
@@ -213,17 +213,17 @@ export default function CartPage() {
               {/* LEFT COLUMN: Cart Items List */}
               <div className="w-full lg:w-2/3 flex flex-col gap-4">
                 {/* Multi-Select Action Bar */}
-                <div className="bg-[#0A0A0A] border border-[#1A1A1A] rounded-2xl px-5 py-3.5 flex items-center justify-between text-xs font-mono">
+                <div className="bg-[#0D0D0D] rounded-2xl px-5 py-3.5 flex items-center justify-between gap-3 text-xs font-mono">
                   <button
                     type="button"
                     onClick={toggleSelectAll}
                     className="flex items-center gap-3 text-zinc-300 hover:text-white cursor-pointer select-none transition-colors"
                   >
                     <div
-                      className={`w-4 h-4 rounded border flex items-center justify-center transition-all ${
+                      className={`w-4 h-4 rounded flex items-center justify-center transition-all ${
                         isAllSelected
-                          ? "bg-white border-white text-black"
-                          : "bg-[#181818] border-[#383838] text-transparent hover:border-[#666]"
+                          ? "bg-[#BFDD25] text-black"
+                          : "bg-[#1B1B1B] text-transparent hover:bg-[#252525]"
                       }`}
                     >
                       <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
@@ -239,9 +239,9 @@ export default function CartPage() {
                     <button
                       type="button"
                       onClick={removeSelectedItems}
-                      className="text-xs font-mono text-zinc-500 hover:text-red-400 transition-colors uppercase cursor-pointer"
+                      className="text-xs font-mono text-zinc-400 hover:text-red-400 transition-colors uppercase cursor-pointer"
                     >
-                      Hapus Pilihan ({selectedItems.length})
+                      Hapus ({selectedItems.length})
                     </button>
                   )}
                 </div>
@@ -256,10 +256,10 @@ export default function CartPage() {
                         initial={{ opacity: 0, y: 15 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.2 } }}
-                        className={`rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 transition-all shadow-sm group border ${
+                        className={`rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 transition-all shadow-sm group ${
                           isSelected
-                            ? "bg-[#0A0A0A] border-[#222222] hover:bg-[#0E0E0E]"
-                            : "bg-[#080808] border-[#161616] opacity-75 hover:opacity-100"
+                            ? "bg-[#0E0E0E] hover:bg-[#121212]"
+                            : "bg-[#080808] opacity-75 hover:opacity-100"
                         }`}
                       >
                         {/* Checkbox & Product Image & Details */}
@@ -267,10 +267,10 @@ export default function CartPage() {
                           <button
                             type="button"
                             onClick={() => toggleSelectItem(item.id)}
-                            className={`w-5 h-5 rounded border flex items-center justify-center transition-all shrink-0 cursor-pointer ${
+                            className={`w-5 h-5 rounded flex items-center justify-center transition-all shrink-0 cursor-pointer ${
                               isSelected
-                                ? "bg-white border-white text-black"
-                                : "bg-[#161616] border-[#333333] text-transparent hover:border-[#666]"
+                                ? "bg-[#BFDD25] text-black"
+                                : "bg-[#1A1A1A] text-transparent hover:bg-[#252525]"
                             }`}
                             aria-label={isSelected ? "Batalkan pilihan item" : "Pilih item"}
                           >
@@ -412,11 +412,11 @@ export default function CartPage() {
                         value={promoCode}
                         onChange={(e) => setPromoCode(e.target.value)}
                         placeholder="Contoh: TONAL10"
-                        className="bg-[#161616] hover:bg-[#1A1A1A] focus:bg-[#1C1C1C] ring-1 ring-white/10 hover:ring-white/20 focus:ring-1 focus:ring-white/30 shadow-inner rounded-full text-xs font-mono text-white placeholder:text-[#666] uppercase px-4 py-2.5 flex-1 outline-none transition-all"
+                        className="bg-[#161616] hover:bg-[#1A1A1A] focus:bg-[#1C1C1C] focus:ring-2 focus:ring-[#BFDD25]/70 shadow-inner rounded-full text-xs font-mono text-white placeholder:text-[#666] uppercase px-4 py-2.5 flex-1 min-w-0 outline-none transition-all"
                       />
                       <button
                         type="submit"
-                        className="bg-[#1c1c1c] hover:bg-white hover:text-black text-white text-xs font-mono font-bold uppercase px-5 py-2.5 rounded-full transition-colors cursor-pointer"
+                        className="bg-[#1c1c1c] hover:bg-white hover:text-black text-white text-xs font-mono font-bold uppercase px-5 py-2.5 rounded-full transition-colors cursor-pointer shrink-0"
                       >
                         Gunakan
                       </button>
@@ -459,7 +459,7 @@ export default function CartPage() {
 
                     <div className="flex justify-between items-center pt-4 text-sm font-sans">
                       <span className="font-bold text-white uppercase">{t("cart.total")}</span>
-                      <span className="font-mono text-xl font-bold text-[#BFDD25] drop-shadow-[0_0_8px_rgba(191,221,37,0.3)]">
+                      <span className="font-mono text-xl font-bold text-[#BFDD25]">
                         {isDemoRp1 ? "Rp 1" : formatPrice(total)}
                       </span>
                     </div>
@@ -472,15 +472,15 @@ export default function CartPage() {
                       variant="neon"
                       className="w-full text-center py-4 rounded-full flex items-center justify-center gap-2 group"
                     >
-                      <span>LANJUT KE PEMBAYARAN ({selectedItems.length})</span>
+                      <span>{t("cart.proceedToCheckout")} ({selectedItems.length})</span>
                       <KeyboardArrowRight className="w-4 h-4 stroke-[2.5] group-hover:translate-x-0.5 transition-transform" />
                     </MotionButton>
                   ) : (
                     <button
                       disabled
-                      className="w-full text-center py-4 rounded-full flex items-center justify-center gap-2 font-mono text-xs font-bold uppercase tracking-wider bg-[#141414] text-[#666666] border border-[#222222] cursor-not-allowed select-none"
+                      className="w-full text-center py-4 rounded-full flex items-center justify-center gap-2 font-mono text-xs font-bold uppercase tracking-wider bg-[#141414] text-[#666666] cursor-not-allowed select-none"
                     >
-                      <span>PILIH PRODUK DAHULU (0)</span>
+                      <span>{t("cart.selectFirst")} (0)</span>
                     </button>
                   )}
 
@@ -521,6 +521,40 @@ export default function CartPage() {
           )}
         </div>
       </section>
+
+      {/* Locked Mobile Bottom Checkout Dock (Navbar-matched Zero-Stroke Glass) */}
+      {items.length > 0 && (
+        <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#0A0A0A]/95 backdrop-blur-xl px-4 sm:px-6 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-12px_32px_rgba(0,0,0,0.75)]">
+          <div className="max-w-[1360px] mx-auto flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <span className="block text-[10px] font-mono text-[#888888] uppercase tracking-wider truncate">
+                {t("cart.total")} ({selectedItems.length} {t("cart.itemsUnit")})
+              </span>
+              <span className="text-base sm:text-lg font-mono font-bold text-[#BFDD25] tracking-tight block truncate">
+                {isDemoRp1 ? "Rp 1" : formatPrice(total)}
+              </span>
+            </div>
+
+            {selectedItems.length > 0 ? (
+              <Link
+                href="/checkout"
+                className="px-6 py-3 rounded-full bg-[#BFDD25] hover:bg-[#cbf026] text-black font-mono text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-2 shrink-0 group"
+              >
+                <span>Checkout ({selectedItems.length})</span>
+                <KeyboardArrowRight className="w-4 h-4 stroke-[2.5] group-hover:translate-x-0.5 transition-transform" />
+              </Link>
+            ) : (
+              <button
+                type="button"
+                disabled
+                className="px-5 py-3 rounded-full bg-[#181818] text-zinc-500 font-mono text-xs font-bold uppercase tracking-wider cursor-not-allowed shrink-0"
+              >
+                {t("cart.selectFirst")} (0)
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       <Footer />
     </div>

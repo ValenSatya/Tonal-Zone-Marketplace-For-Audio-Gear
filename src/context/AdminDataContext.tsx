@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from "react";
 import { supabase } from "@/lib/supabase";
 import { fetchProductsFromDb, getInstantCatalog } from "@/lib/products-db";
+import { isExplicitAdminEmail } from "@/lib/auth/roles";
 
 export interface AdminUser {
   id: string;
@@ -831,330 +832,333 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Live fetch users, stores, and orders from Supabase database on load
+  // Live fetch users, stores, orders, products, brands, and categories concurrently from Supabase database
   useEffect(() => {
+    let isFetchingLive = false;
+
     const fetchLiveDatabaseData = async () => {
-      // 1. Fetch live Users from Supabase
+      if (isFetchingLive) return;
+      isFetchingLive = true;
+
       try {
-        const res = await fetch("/api/admin/users");
-        if (res.ok) {
-          const text = await res.text();
-          let data: any = null;
+        const loadUsers = async () => {
           try {
-            data = JSON.parse(text);
-          } catch {}
-          if (data && data.success && Array.isArray(data.users) && data.users.length > 0) {
-            const liveUsers: AdminUser[] = data.users.map((u: any) => {
-              let mappedRole: AdminUser["role"] = "Buyer";
-              if (u.role === "ADMIN" || (u.email && u.email.toLowerCase().includes("admin"))) {
-                mappedRole = "Super Admin";
-              } else if (u.role === "SELLER" || u.store) {
-                mappedRole = "Seller";
-              }
+            const res = await fetch("/api/admin/users");
+            if (!res.ok) return;
+            const data = await res.json().catch(() => null);
+            if (data && data.success && Array.isArray(data.users) && data.users.length > 0) {
+              const liveUsers: AdminUser[] = data.users.map((u: any) => {
+                let mappedRole: AdminUser["role"] = "Buyer";
+                if (u.role === "ADMIN" || isExplicitAdminEmail(u.email)) {
+                  mappedRole = "Super Admin";
+                } else if (u.role === "SELLER" || u.store) {
+                  mappedRole = "Seller";
+                }
 
-              return {
-                id: u.id,
-                name: u.name || u.email?.split("@")[0] || "Audiophile Member",
-                email: u.email,
-                role: mappedRole,
-                status: (u.status || "Active") as AdminUser["status"],
-                joined: u.createdAt ? new Date(u.createdAt).toISOString().split("T")[0] : new Date().toISOString().split("T")[0],
-                location: u.location || "Indonesia",
-                tuningPreference: u.tuningPreference || "Reference / Neutral",
-              };
-            });
+                return {
+                  id: u.id,
+                  name: u.name || u.email?.split("@")[0] || "Audiophile Member",
+                  email: u.email,
+                  role: mappedRole,
+                  status: (u.status || "Active") as AdminUser["status"],
+                  joined: u.createdAt ? new Date(u.createdAt).toISOString().split("T")[0] : new Date().toISOString().split("T")[0],
+                  location: u.location || "Indonesia",
+                  tuningPreference: u.tuningPreference || "Reference / Neutral",
+                };
+              });
 
-            // Set users directly from real database without dummy mock data
-            setUsers(liveUsers);
-          }
-        }
-      } catch (err) {
-        console.warn("Could not fetch live users for admin:", err);
-      }
-
-      // 2. Fetch live Stores from Supabase
-      try {
-        const res = await fetch("/api/admin/stores");
-        if (res.ok) {
-          const text = await res.text();
-          let data: any = null;
-          try {
-            data = JSON.parse(text);
-          } catch {}
-          if (data && data.success && Array.isArray(data.stores) && data.stores.length > 0) {
-            const liveStores: AdminStore[] = data.stores.map((s: any) => ({
-              id: s.id,
-              userId: s.userId,
-              storeName: s.storeName,
-              ownerName: s.user?.name || s.storeName,
-              email: s.user?.email || "seller@tonalzone.id",
-              brandFocus: s.description || "In-Ear Monitors & Audiophile Gear",
-              nik: s.nik || "3273000000000000",
-              bankName: s.bankName || "BCA",
-              bankAccount: s.bankAccount || "0000000000",
-              address: s.address || "Indonesia",
-              status: s.status || "PENDING",
-              revisionCount: 0,
-              submittedAt: s.createdAt ? new Date(s.createdAt).toISOString().split("T")[0] : new Date().toISOString().split("T")[0],
-            }));
-
-            let customStores: AdminStore[] = [];
-            if (typeof window !== "undefined") {
-              try {
-                const raw = localStorage.getItem("tonalzone_custom_stores");
-                if (raw) customStores = JSON.parse(raw);
-              } catch {}
+              setUsers(liveUsers);
             }
-
-            setStores([...customStores, ...liveStores]);
+          } catch (err) {
+            console.warn("Could not fetch live users for admin:", err);
           }
-        }
-      } catch (err) {
-        console.warn("Could not fetch live stores for admin:", err);
-      }
+        };
 
-      // 3. Fetch live Orders
-      try {
-        const res = await fetch("/api/orders");
-        if (res.ok) {
-          const text = await res.text();
-          let data: any = null;
+        const loadStores = async () => {
           try {
-            data = JSON.parse(text);
-          } catch {}
-          if (data && data.success && Array.isArray(data.orders) && data.orders.length > 0) {
-            const liveOrders: AdminOrder[] = data.orders.map((o: any) => ({
-              id: o.id,
-              orderNumber: o.id.startsWith("TZ-") ? o.id : `TZ-${o.id.slice(-4)}`,
-              buyerName: o.buyerName || o.destinationCity || "Audiophile Buyer",
-              buyerEmail: o.buyerEmail || "buyer@tonalzone.id",
-              sellerName: "Soundstage ID Authorized",
-              itemSummary: o.items?.[0]?.productName || "Audiophile Gear",
-              totalAmount: o.totalAmount || 0,
-              status: (o.escrowStatus === "COMPLETED"
-                ? "COMPLETED"
-                : o.escrowStatus === "IN_TRANSIT" || o.escrowStatus === "SHIPPED"
-                ? "SHIPPED"
-                : o.escrowStatus === "HELD_IN_ESCROW" || o.escrowStatus === "PAID"
-                ? "PAID"
-                : "PENDING") as AdminOrder["status"],
-              courier: o.courierCode || "JNE Express",
-              trackingNumber: o.waybillNumber || undefined,
-              createdAt: new Date(o.createdAt).toISOString().replace("T", " ").substring(0, 16),
-            }));
+            const res = await fetch("/api/admin/stores");
+            if (!res.ok) return;
+            const data = await res.json().catch(() => null);
+            if (data && data.success && Array.isArray(data.stores) && data.stores.length > 0) {
+              const liveStores: AdminStore[] = data.stores.map((s: any) => ({
+                id: s.id,
+                userId: s.userId,
+                storeName: s.storeName,
+                ownerName: s.user?.name || s.storeName,
+                email: s.user?.email || "seller@tonalzone.id",
+                brandFocus: s.description || "In-Ear Monitors & Audiophile Gear",
+                nik: s.nik || "3273000000000000",
+                bankName: s.bankName || "BCA",
+                bankAccount: s.bankAccount || "0000000000",
+                address: s.address || "Indonesia",
+                status: s.status || "PENDING",
+                revisionCount: 0,
+                submittedAt: s.createdAt ? new Date(s.createdAt).toISOString().split("T")[0] : new Date().toISOString().split("T")[0],
+              }));
 
-            setOrders(liveOrders);
-
-            // Populate Real Live Shipments directly from Database Orders (No Dummy)
-            const liveShipments: AdminShipmentTracking[] = data.orders.map((o: any) => {
-              const orderId = o.id;
-              const isDelivered = o.escrowStatus === "DELIVERED" || o.escrowStatus === "FUNDS_RELEASED_TO_SELLER" || o.escrowStatus === "COMPLETED";
-              const isCompleted = o.escrowStatus === "FUNDS_RELEASED_TO_SELLER" || o.escrowStatus === "COMPLETED";
-              const isDisputed = o.escrowStatus === "DISPUTED";
-              const isInTransit = o.escrowStatus === "IN_TRANSIT" || o.escrowStatus === "SHIPPED";
-
-              const currentStatus: AdminShipmentTracking["currentStatus"] = isDelivered
-                ? "DELIVERED"
-                : isInTransit
-                ? "IN_TRANSIT"
-                : "PICKED_UP";
-
-              const escrowStatus: AdminShipmentTracking["escrowStatus"] = isCompleted
-                ? "RELEASED"
-                : isDisputed
-                ? "DISPUTED"
-                : isDelivered
-                ? "RELEASE_ELIGIBLE"
-                : "HOLDING";
-
-              const milestones: TrackingMilestone[] = [];
-
-              if (Array.isArray(o.trackingHistory) && o.trackingHistory.length > 0) {
-                o.trackingHistory.forEach((th: any) => {
-                  milestones.push({
-                    stage: th.status === "PACKED" ? "SELLER_PACKED" : th.status === "PICKED_UP" ? "PICKED_UP" : th.status === "DELIVERED" ? "DELIVERED" : "IN_TRANSIT",
-                    location: th.location || "Sortation Gateway Hub",
-                    timestamp: th.timestamp || th.timeFormatted || new Date().toISOString().replace("T", " ").substring(0, 16),
-                    description: th.description || th.title,
-                  });
-                });
-              } else {
-                milestones.push({
-                  stage: "ORDER_PLACED",
-                  location: "Tonal Zone Escrow Vault",
-                  timestamp: new Date(o.createdAt).toISOString().replace("T", " ").substring(0, 16),
-                  description: "Pembayaran telah diverifikasi dan diamankan oleh Rekber Escrow.",
-                });
-                if (o.shippedAt || isInTransit || isDelivered) {
-                  milestones.push({
-                    stage: "SELLER_PACKED",
-                    location: `${o.storeName || "Toko Penjual"} Hub`,
-                    timestamp: new Date((o.shippedAt ? o.shippedAt - 3600000 : o.createdAt)).toISOString().replace("T", " ").substring(0, 16),
-                    description: "Paket telah dikemas dengan pengaman berlapis standar audiophile.",
-                  });
-                  milestones.push({
-                    stage: "PICKED_UP",
-                    location: `Drop Point ${o.courierCode || "JNE Express"}`,
-                    timestamp: new Date((o.shippedAt || o.createdAt)).toISOString().replace("T", " ").substring(0, 16),
-                    description: `Kurir ${o.courierCode || "JNE Express"} telah mengambil paket dari toko penjual.`,
-                  });
-                }
-                if (isInTransit || isDelivered) {
-                  milestones.push({
-                    stage: "IN_TRANSIT",
-                    location: `Sortation Hub Menuju ${o.destinationCity || "Kota Tujuan"}`,
-                    timestamp: new Date(o.updatedAt || o.createdAt).toISOString().replace("T", " ").substring(0, 16),
-                    description: "Paket dalam perjalanan rute antar-hub logistik.",
-                  });
-                }
-                if (isDelivered) {
-                  milestones.push({
-                    stage: "DELIVERED",
-                    location: o.destinationCity || "Alamat Penerima",
-                    timestamp: new Date(o.updatedAt || o.createdAt).toISOString().replace("T", " ").substring(0, 16),
-                    description: `Paket telah diterima oleh ${o.buyerName || "Pembeli"}. Garansi inspeksi akustik aktif.`,
-                  });
-                }
+              let customStores: AdminStore[] = [];
+              if (typeof window !== "undefined") {
+                try {
+                  const raw = localStorage.getItem("tonalzone_custom_stores");
+                  if (raw) customStores = JSON.parse(raw);
+                } catch {}
               }
 
-              return {
-                id: `SHP-${orderId.replace(/[^a-zA-Z0-9]/g, "").slice(-6)}`,
-                orderId,
-                orderNumber: orderId,
-                trackingNumber: o.waybillNumber || (isInTransit || isDelivered ? `EXP-${orderId.replace(/[^a-zA-Z0-9]/g, "").slice(-8).toUpperCase()}` : "Menunggu Pickup"),
-                courierName: o.courierName || (o.courierCode ? `${o.courierCode} Express` : "JNE Express (Reguler)"),
-                courierCode: o.courierCode || "JNE",
-                sellerStore: o.storeName || "Official Brand Flagship",
-                buyerName: o.buyerName || o.buyerEmail?.split("@")[0] || "Valen Satya",
-                destinationCity: o.destinationCity || "Jakarta, ID",
-                itemSummary: Array.isArray(o.items) && o.items.length > 0 ? o.items.map((i: any) => `${i.productName} (${i.quantity || 1}x)`).join(", ") : "Audiophile Reference Gear",
-                currentStatus,
-                escrowStatus,
-                inspectionExpiry: o.autoSettleAt ? new Date(o.autoSettleAt).toISOString().replace("T", " ").substring(0, 16) : undefined,
-                disputeReason: o.disputeReason,
-                lastUpdated: new Date(o.updatedAt || o.createdAt).toISOString().replace("T", " ").substring(0, 16),
-                milestones,
-              };
-            });
-
-            setShipments(liveShipments);
+              setStores([...customStores, ...liveStores]);
+            }
+          } catch (err) {
+            console.warn("Could not fetch live stores for admin:", err);
           }
-        }
-      } catch (err) {
-        console.warn("Could not fetch live orders for admin:", err);
-      }
+        };
 
-      // 4. Fetch live Products from database
-      try {
-        const liveProds = await fetchProductsFromDb();
-        if (liveProds && liveProds.length > 0) {
-          let adminList: any[] = [];
-          let customList: any[] = [];
-          if (typeof window !== "undefined") {
-            try {
-              const adminRaw = localStorage.getItem("tonalzone_admin_products");
-              adminList = adminRaw ? JSON.parse(adminRaw) : [];
-              const customRaw = localStorage.getItem("tonalzone_custom_products");
-              customList = customRaw ? JSON.parse(customRaw) : [];
-            } catch {}
+        const loadOrders = async () => {
+          try {
+            const res = await fetch("/api/orders");
+            if (!res.ok) return;
+            const data = await res.json().catch(() => null);
+            if (data && data.success && Array.isArray(data.orders) && data.orders.length > 0) {
+              const liveOrders: AdminOrder[] = data.orders.map((o: any) => ({
+                id: o.id,
+                orderNumber: o.id.startsWith("TZ-") ? o.id : `TZ-${o.id.slice(-4)}`,
+                buyerName: o.buyerName || o.destinationCity || "Audiophile Buyer",
+                buyerEmail: o.buyerEmail || "buyer@tonalzone.id",
+                sellerName: "Soundstage ID Authorized",
+                itemSummary: o.items?.[0]?.productName || "Audiophile Gear",
+                totalAmount: o.totalAmount || 0,
+                status: (o.escrowStatus === "COMPLETED"
+                  ? "COMPLETED"
+                  : o.escrowStatus === "IN_TRANSIT" || o.escrowStatus === "SHIPPED"
+                  ? "SHIPPED"
+                  : o.escrowStatus === "HELD_IN_ESCROW" || o.escrowStatus === "PAID"
+                  ? "PAID"
+                  : "PENDING") as AdminOrder["status"],
+                courier: o.courierCode || "JNE Express",
+                trackingNumber: o.waybillNumber || undefined,
+                createdAt: new Date(o.createdAt).toISOString().replace("T", " ").substring(0, 16),
+              }));
+
+              setOrders(liveOrders);
+
+              // Populate Real Live Shipments directly from Database Orders (No Dummy)
+              const liveShipments: AdminShipmentTracking[] = data.orders.map((o: any) => {
+                const orderId = o.id;
+                const isDelivered = o.escrowStatus === "DELIVERED" || o.escrowStatus === "FUNDS_RELEASED_TO_SELLER" || o.escrowStatus === "COMPLETED";
+                const isCompleted = o.escrowStatus === "FUNDS_RELEASED_TO_SELLER" || o.escrowStatus === "COMPLETED";
+                const isDisputed = o.escrowStatus === "DISPUTED";
+                const isInTransit = o.escrowStatus === "IN_TRANSIT" || o.escrowStatus === "SHIPPED";
+
+                const currentStatus: AdminShipmentTracking["currentStatus"] = isDelivered
+                  ? "DELIVERED"
+                  : isInTransit
+                  ? "IN_TRANSIT"
+                  : "PICKED_UP";
+
+                const escrowStatus: AdminShipmentTracking["escrowStatus"] = isCompleted
+                  ? "RELEASED"
+                  : isDisputed
+                  ? "DISPUTED"
+                  : isDelivered
+                  ? "RELEASE_ELIGIBLE"
+                  : "HOLDING";
+
+                const milestones: TrackingMilestone[] = [];
+
+                if (Array.isArray(o.trackingHistory) && o.trackingHistory.length > 0) {
+                  o.trackingHistory.forEach((th: any) => {
+                    milestones.push({
+                      stage: th.status === "PACKED" ? "SELLER_PACKED" : th.status === "PICKED_UP" ? "PICKED_UP" : th.status === "DELIVERED" ? "DELIVERED" : "IN_TRANSIT",
+                      location: th.location || "Sortation Gateway Hub",
+                      timestamp: th.timestamp || th.timeFormatted || new Date().toISOString().replace("T", " ").substring(0, 16),
+                      description: th.description || th.title,
+                    });
+                  });
+                } else {
+                  milestones.push({
+                    stage: "ORDER_PLACED",
+                    location: "Tonal Zone Escrow Vault",
+                    timestamp: new Date(o.createdAt).toISOString().replace("T", " ").substring(0, 16),
+                    description: "Pembayaran telah diverifikasi dan diamankan oleh Rekber Escrow.",
+                  });
+                  if (o.shippedAt || isInTransit || isDelivered) {
+                    milestones.push({
+                      stage: "SELLER_PACKED",
+                      location: `${o.storeName || "Toko Penjual"} Hub`,
+                      timestamp: new Date((o.shippedAt ? o.shippedAt - 3600000 : o.createdAt)).toISOString().replace("T", " ").substring(0, 16),
+                      description: "Paket telah dikemas dengan pengaman berlapis standar audiophile.",
+                    });
+                    milestones.push({
+                      stage: "PICKED_UP",
+                      location: `Drop Point ${o.courierCode || "JNE Express"}`,
+                      timestamp: new Date((o.shippedAt || o.createdAt)).toISOString().replace("T", " ").substring(0, 16),
+                      description: `Kurir ${o.courierCode || "JNE Express"} telah mengambil paket dari toko penjual.`,
+                    });
+                  }
+                  if (isInTransit || isDelivered) {
+                    milestones.push({
+                      stage: "IN_TRANSIT",
+                      location: `Sortation Hub Menuju ${o.destinationCity || "Kota Tujuan"}`,
+                      timestamp: new Date(o.updatedAt || o.createdAt).toISOString().replace("T", " ").substring(0, 16),
+                      description: "Paket dalam perjalanan rute antar-hub logistik.",
+                    });
+                  }
+                  if (isDelivered) {
+                    milestones.push({
+                      stage: "DELIVERED",
+                      location: o.destinationCity || "Alamat Penerima",
+                      timestamp: new Date(o.updatedAt || o.createdAt).toISOString().replace("T", " ").substring(0, 16),
+                      description: `Paket telah diterima oleh ${o.buyerName || "Pembeli"}. Garansi inspeksi akustik aktif.`,
+                    });
+                  }
+                }
+
+                return {
+                  id: `SHP-${orderId.replace(/[^a-zA-Z0-9]/g, "").slice(-6)}`,
+                  orderId,
+                  orderNumber: orderId,
+                  trackingNumber: o.waybillNumber || (isInTransit || isDelivered ? `EXP-${orderId.replace(/[^a-zA-Z0-9]/g, "").slice(-8).toUpperCase()}` : "Menunggu Pickup"),
+                  courierName: o.courierName || (o.courierCode ? `${o.courierCode} Express` : "JNE Express (Reguler)"),
+                  courierCode: o.courierCode || "JNE",
+                  sellerStore: o.storeName || "Official Brand Flagship",
+                  buyerName: o.buyerName || o.buyerEmail?.split("@")[0] || "Valen Satya",
+                  destinationCity: o.destinationCity || "Jakarta, ID",
+                  itemSummary: Array.isArray(o.items) && o.items.length > 0 ? o.items.map((i: any) => `${i.productName} (${i.quantity || 1}x)`).join(", ") : "Audiophile Reference Gear",
+                  currentStatus,
+                  escrowStatus,
+                  inspectionExpiry: o.autoSettleAt ? new Date(o.autoSettleAt).toISOString().replace("T", " ").substring(0, 16) : undefined,
+                  disputeReason: o.disputeReason,
+                  lastUpdated: new Date(o.updatedAt || o.createdAt).toISOString().replace("T", " ").substring(0, 16),
+                  milestones,
+                };
+              });
+
+              setShipments(liveShipments);
+            }
+          } catch (err) {
+            console.warn("Could not fetch live orders for admin:", err);
           }
+        };
 
-          const mappedProducts: AdminProduct[] = liveProds.map((p) => {
-            const adminOverride = adminList.find((a: any) => a.id === p.id);
-            return {
-              id: p.id,
-              name: adminOverride?.name || p.name,
-              brand: p.brand || "Audiophile",
-              category: adminOverride?.category || p.category || "In-Ear Monitors",
-              price: Number(adminOverride?.price ?? p.price) || 99,
-              stock: Number(adminOverride?.stock ?? p.stock) || 10,
-              soundSignature: p.soundSignature || "Neutral",
-              storeName: p.storeName || "TonalZone Official Store",
-              status: adminOverride?.status || (p.inStock ? "APPROVED" : "APPROVED"),
-              badge: p.badge,
-              createdAt: "2024-01-01",
-              image: p.image || p.images?.[0],
-              description: p.description,
-            };
-          });
+        const loadProducts = async () => {
+          try {
+            const liveProds = await fetchProductsFromDb();
+            if (liveProds && liveProds.length > 0) {
+              let adminList: any[] = [];
+              let customList: any[] = [];
+              if (typeof window !== "undefined") {
+                try {
+                  const adminRaw = localStorage.getItem("tonalzone_admin_products");
+                  adminList = adminRaw ? JSON.parse(adminRaw) : [];
+                  const customRaw = localStorage.getItem("tonalzone_custom_products");
+                  customList = customRaw ? JSON.parse(customRaw) : [];
+                } catch {}
+              }
 
-          // Also inject pending seller products from customList if not yet approved
-          customList.forEach((cp: any) => {
-            if (!mappedProducts.some((mp) => mp.id === cp.id)) {
-              const adminOverride = adminList.find((a: any) => a.id === cp.id);
-              mappedProducts.unshift({
-                id: cp.id,
-                name: adminOverride?.name || cp.name,
-                brand: cp.brand || "Custom Brand",
-                category: adminOverride?.category || cp.category || "In-Ear Monitors",
-                price: Number(adminOverride?.price ?? cp.priceUSD ?? cp.price) || 99,
-                stock: Number(adminOverride?.stock ?? cp.stock) || 10,
-                soundSignature: cp.soundSignature || "Neutral",
-                storeName: cp.storeName || "Seller Store",
-                status: adminOverride?.status || cp.status || "PENDING",
-                createdAt: new Date().toISOString().split("T")[0],
-                image: cp.image || cp.images?.[0] || "/model-iem-untuk-hero.webp",
-                description: cp.description || cp.specsSummary,
+              const mappedProducts: AdminProduct[] = liveProds.map((p) => {
+                const adminOverride = adminList.find((a: any) => a.id === p.id);
+                return {
+                  id: p.id,
+                  name: adminOverride?.name || p.name,
+                  brand: p.brand || "Audiophile",
+                  category: adminOverride?.category || p.category || "In-Ear Monitors",
+                  price: Number(adminOverride?.price ?? p.price) || 99,
+                  stock: Number(adminOverride?.stock ?? p.stock) || 10,
+                  soundSignature: p.soundSignature || "Neutral",
+                  storeName: p.storeName || "TonalZone Official Store",
+                  status: adminOverride?.status || (p.inStock ? "APPROVED" : "APPROVED"),
+                  badge: p.badge,
+                  createdAt: "2024-01-01",
+                  image: p.image || p.images?.[0],
+                  description: p.description,
+                };
+              });
+
+              // Also inject pending seller products from customList if not yet approved
+              customList.forEach((cp: any) => {
+                if (!mappedProducts.some((mp) => mp.id === cp.id)) {
+                  const adminOverride = adminList.find((a: any) => a.id === cp.id);
+                  mappedProducts.unshift({
+                    id: cp.id,
+                    name: adminOverride?.name || cp.name,
+                    brand: cp.brand || "Custom Brand",
+                    category: adminOverride?.category || cp.category || "In-Ear Monitors",
+                    price: Number(adminOverride?.price ?? cp.priceUSD ?? cp.price) || 99,
+                    stock: Number(adminOverride?.stock ?? cp.stock) || 10,
+                    soundSignature: cp.soundSignature || "Neutral",
+                    storeName: cp.storeName || "Seller Store",
+                    status: adminOverride?.status || cp.status || "PENDING",
+                    createdAt: new Date().toISOString().split("T")[0],
+                    image: cp.image || cp.images?.[0] || "/model-iem-untuk-hero.webp",
+                    description: cp.description || cp.specsSummary,
+                  });
+                }
+              });
+
+              setProducts(mappedProducts);
+            }
+          } catch (err) {
+            console.warn("Could not fetch live products for admin:", err);
+          }
+        };
+
+        const loadBrands = async () => {
+          try {
+            const { data: dbBrands, error: brandErr } = await supabase
+              .from("Brand")
+              .select("*, products:Product(count)");
+
+            if (!brandErr && dbBrands && dbBrands.length > 0) {
+              const liveBrands: AdminBrand[] = dbBrands.map((b: any) => ({
+                id: b.id,
+                name: b.name,
+                country: b.country || "International",
+                tier: b.name.toUpperCase().includes("SENNHEISER") || b.name.toUpperCase().includes("64 AUDIO")
+                  ? "Flagship"
+                  : b.name.toUpperCase().includes("MOONDROP") || b.name.toUpperCase().includes("TANGZU")
+                  ? "Chi-Fi"
+                  : "Premium",
+                status: "APPROVED",
+                productCount: Array.isArray(b.products) && b.products[0]?.count ? b.products[0].count : 1,
+                createdAt: b.createdAt ? new Date(b.createdAt).toISOString().split("T")[0] : "2024-01-01",
+              }));
+
+              setBrands((prev) => {
+                const combined = [...liveBrands];
+                prev.forEach((p) => {
+                  if (!combined.some((c) => c.name.toLowerCase() === p.name.toLowerCase())) {
+                    combined.push(p);
+                  }
+                });
+                return combined;
               });
             }
-          });
-
-          setProducts(mappedProducts);
-        }
-      } catch (err) {
-        console.warn("Could not fetch live products for admin:", err);
-      }
-
-      // 5. Fetch live Brands from database
-      try {
-        const { data: dbBrands, error: brandErr } = await supabase
-          .from("Brand")
-          .select("*, products:Product(count)");
-
-        if (!brandErr && dbBrands && dbBrands.length > 0) {
-          const liveBrands: AdminBrand[] = dbBrands.map((b: any) => ({
-            id: b.id,
-            name: b.name,
-            country: b.country || "International",
-            tier: b.name.toUpperCase().includes("SENNHEISER") || b.name.toUpperCase().includes("64 AUDIO")
-              ? "Flagship"
-              : b.name.toUpperCase().includes("MOONDROP") || b.name.toUpperCase().includes("TANGZU")
-              ? "Chi-Fi"
-              : "Premium",
-            status: "APPROVED",
-            productCount: Array.isArray(b.products) && b.products[0]?.count ? b.products[0].count : 1,
-            createdAt: b.createdAt ? new Date(b.createdAt).toISOString().split("T")[0] : "2024-01-01",
-          }));
-
-          setBrands((prev) => {
-            const combined = [...liveBrands];
-            prev.forEach((p) => {
-              if (!combined.some((c) => c.name.toLowerCase() === p.name.toLowerCase())) {
-                combined.push(p);
-              }
-            });
-            return combined;
-          });
-        }
-      } catch (err) {
-        console.warn("Could not fetch live brands for admin:", err);
-      }
-
-      // 6. Fetch live Categories from Supabase database
-      try {
-        const res = await fetch("/api/admin/categories");
-        if (res.ok) {
-          const text = await res.text();
-          let data: any = null;
-          try {
-            data = JSON.parse(text);
-          } catch {}
-          if (data && data.success && Array.isArray(data.categories) && data.categories.length > 0) {
-            setCategories(data.categories);
+          } catch (err) {
+            console.warn("Could not fetch live brands for admin:", err);
           }
-        }
-      } catch (err) {
-        console.warn("Could not fetch live categories for admin:", err);
+        };
+
+        const loadCategories = async () => {
+          try {
+            const res = await fetch("/api/admin/categories");
+            if (!res.ok) return;
+            const data = await res.json().catch(() => null);
+            if (data && data.success && Array.isArray(data.categories) && data.categories.length > 0) {
+              setCategories(data.categories);
+            }
+          } catch (err) {
+            console.warn("Could not fetch live categories for admin:", err);
+          }
+        };
+
+        await Promise.allSettled([
+          loadUsers(),
+          loadStores(),
+          loadOrders(),
+          loadProducts(),
+          loadBrands(),
+          loadCategories(),
+        ]);
+      } finally {
+        isFetchingLive = false;
       }
     };
 

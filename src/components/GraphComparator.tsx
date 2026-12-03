@@ -59,7 +59,7 @@ export const COMPARATOR_IEMS: IEMCurveData[] = [
     signature: "WARM",
     priceUSD: 399.99,
     color: "#FB923C", // Amber Orange
-    image: "https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=800",
+    image: "/hero-banner.jpg",
     description: "Benchmark flagship wireless ANC terpopuler (AutoEq/oratory1990). Bass hangat berbobot tebal dengan vokal santai non-fatiguing.",
     points: [
       [20, 90.2], [30, 90.2], [50, 89.2], [80, 88.2], [120, 88.0],
@@ -77,7 +77,7 @@ export const COMPARATOR_IEMS: IEMCurveData[] = [
     signature: "NEUTRAL",
     priceUSD: 549.00,
     color: "#E2E8F0", // Slate Silver
-    image: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800",
+    image: "/hero-blessing-3-right.jpg",
     description: "Tuning komputasional premium Apple (AutoEq/oratory1990). Sub-bass bersih terukur dengan linearitas vokal presisi dan isolasi aktif mutakhir.",
     points: [
       [20, 85.9], [30, 85.0], [50, 83.3], [80, 81.6], [120, 79.7],

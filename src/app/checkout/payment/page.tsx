@@ -15,6 +15,8 @@ import { useCart } from "@/context/CartContext";
 import { useAdminData } from "@/context/AdminDataContext";
 import { triggerAppNotification } from "@/context/NotificationContext";
 import { broadcastRealtime } from "@/lib/realtime-bus";
+import { openMidtransSnap } from "@/components/MidtransSnapScript";
+import { BASELINE_RATES } from "@/lib/currency/engine";
 import {
   Clock,
   ShieldCheck,
@@ -32,6 +34,7 @@ import {
   Smartphone,
   AlertCircle,
   Lock,
+  RefreshCw,
 } from "lucide-react";
 
 function PaymentContent() {
@@ -54,6 +57,8 @@ function PaymentContent() {
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [secondsLeft, setSecondsLeft] = useState<number>(900); // 15 minutes
   const [isVerifying, setIsVerifying] = useState<boolean>(false);
+  const [isOpeningSnap, setIsOpeningSnap] = useState<boolean>(false);
+  const [snapStatusMessage, setSnapStatusMessage] = useState<string | null>(null);
   const [activeGuideTab, setActiveGuideTab] = useState<string>("mobile");
   const [isGuideExpanded, setIsGuideExpanded] = useState<boolean>(true);
   const [showCancelModal, setShowCancelModal] = useState<boolean>(false);
@@ -123,7 +128,7 @@ function PaymentContent() {
       ["DEMO1RP", "RP1", "DEMO", "TONAL1RP"].includes(
         String(orderDetails?.promoCode || "").toUpperCase()
       );
-    const amountStr = isDemo ? "1" : Math.round(rawTotal * 15800).toString();
+    const amountStr = isDemo ? "1" : Math.round(rawTotal * BASELINE_RATES.IDR).toString();
     const orderCode = orderId || "TZ-ORD-20260917";
 
     const qrisPayload = `00020101021226590014ID.LINKAJA.WWW011893600914382947192802150000000000000010303UMI51440014ID.CO.QRIS.WWW0215ID10200238491020303UMI520458125303360540${amountStr}5802ID5916TONALZONE ESCROW6013JAKARTA PUSAT610510110620707${orderCode}6304`;
@@ -183,32 +188,86 @@ function PaymentContent() {
     document.body.removeChild(link);
   };
 
-  const handleConfirmPaid = async () => {
+  const handleCheckPaymentStatus = async (confirmDemo: boolean = false) => {
+    if (!orderId) return;
     setIsVerifying(true);
+    setSnapStatusMessage(null);
     try {
-      if (orderId) {
-        await fetch(`/api/orders/${orderId}/pay`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-        }).catch((e) => console.warn("Pay API warn:", e));
+      const res = await fetch("/api/checkout/verify-payment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId, confirmDemo }),
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (data?.verified) {
+        if (typeof window !== "undefined") {
+          localStorage.removeItem("tonalzone_pending_order");
+        }
+        broadcastRealtime("ORDERS", { orderId, status: "PAID" });
+        broadcastRealtime("WALLET");
+        broadcastRealtime("NOTIFICATIONS");
+
+        triggerAppNotification({
+          type: "order",
+          title: "Pembayaran Escrow Berhasil!",
+          message: `Pesanan #${orderId} telah diverifikasi Midtrans. Dana Anda diamankan di TonalZone Escrow.`,
+          actionLink: "/orders",
+          meta: { orderId },
+        });
+
+        router.push(`/checkout/success?orderId=${encodeURIComponent(orderId)}`);
+        return;
       }
 
-      // Broadcast real-time order status update to seller, admin, and notification bell
-      broadcastRealtime("ORDERS", { orderId, status: "PAID" });
-      broadcastRealtime("WALLET");
-      broadcastRealtime("NOTIFICATIONS");
+      const txStatus = String(data?.status || "pending").toLowerCase();
+      if (txStatus === "expire" || txStatus === "cancel" || txStatus === "deny") {
+        broadcastRealtime("ORDERS", { orderId, status: "CANCELLED" });
+        router.push(`/checkout/failed?orderId=${encodeURIComponent(orderId)}&status=${encodeURIComponent(txStatus)}`);
+        return;
+      }
 
-      triggerAppNotification({
-        type: "order",
-        title: "Pembayaran Escrow Berhasil!",
-        message: `Pesanan #${orderId} telah diverifikasi. Dana Anda diamankan di TonalZone Escrow dan pesanan kini masuk ke antrean pengemasan seller.`,
-        actionLink: "/orders",
-        meta: { orderId },
-      });
-
-      router.push(`/checkout/success?orderId=${orderId}`);
+      setSnapStatusMessage(
+        data?.error ||
+          "Status pembayaran masih menunggu penyelesaian di Midtrans. Klik 'Bayar Sekarang via Midtrans' untuk melanjutkan pembayaran."
+      );
+    } catch {
+      setSnapStatusMessage("Gagal memeriksa status ke Midtrans. Silakan coba lagi.");
     } finally {
       setIsVerifying(false);
+    }
+  };
+
+  const handleOpenSnapPopup = async () => {
+    setSnapStatusMessage(null);
+    setIsOpeningSnap(true);
+    try {
+      const token = effectiveOrder?.midtransSnapToken;
+      const redirectUrl = effectiveOrder?.midtransRedirectUrl;
+      const outcome = await openMidtransSnap({
+        snapToken: token,
+        redirectUrl,
+        callbacks: {
+          onSuccess: () => handleCheckPaymentStatus(false),
+          onPending: () =>
+            setSnapStatusMessage(
+              "Instruksi pembayaran Midtrans dibuat (Pending). Selesaikan transfer lalu klik Cek Status Pembayaran."
+            ),
+          onError: () => router.push(`/checkout/failed?orderId=${encodeURIComponent(orderId)}&status=error`),
+          onClose: () =>
+            setSnapStatusMessage(
+              "Popup Midtrans ditutup sebelum pembayaran selesai. Klik 'Bayar Sekarang via Midtrans' untuk membuka kembali."
+            ),
+        },
+      });
+
+      if (outcome === "demo_fallback") {
+        setSnapStatusMessage("Token mode simulasi offline terdeteksi. Gunakan tombol Simulasikan Pembayaran Demo di bawah.");
+      } else if (outcome === "unavailable") {
+        setSnapStatusMessage("Token Midtrans Snap tidak ditemukan atau kedaluwarsa. Silakan buat ulang pesanan dari keranjang.");
+      }
+    } finally {
+      setIsOpeningSnap(false);
     }
   };
 
@@ -295,6 +354,8 @@ function PaymentContent() {
     : `107770812${orderNumDigits.slice(-5)}`;
 
   const effectiveOrder = orderDetails || localPendingOrder;
+  const snapToken: string = effectiveOrder?.midtransSnapToken || "";
+  const isDemoFallback = Boolean(snapToken && snapToken.startsWith("snap-demo-"));
   const isDemo =
     (effectiveOrder?.totalAmount && effectiveOrder.totalAmount <= 0.0001) ||
     Boolean(effectiveOrder?.isDemo) ||
@@ -311,7 +372,7 @@ function PaymentContent() {
   const rawCopyAmount = isDemo
     ? "1"
     : effectiveOrder?.totalAmount
-    ? Math.round(effectiveOrder.totalAmount * 16000).toString()
+    ? Math.round(effectiveOrder.totalAmount * BASELINE_RATES.IDR).toString()
     : "1";
 
   const itemsList = (effectiveOrder?.items && effectiveOrder.items.length > 0)
@@ -426,8 +487,76 @@ function PaymentContent() {
 
             {/* PAYMENT DISPLAY SECTION */}
 
-            {/* 1. QRIS SECTION */}
-            {isQris && (
+            {/* 0. LIVE MIDTRANS SNAP GATEWAY CARD */}
+            {!isDemoFallback && (
+              <div className="p-6 sm:p-8 rounded-2xl bg-[#0A0A0A] border border-[#1E1E1E] space-y-6">
+                <div className="flex items-center justify-between pb-4 border-b border-[#1A1A1A] gap-3">
+                  <div className="flex items-center gap-2.5">
+                    {isQris ? (
+                      <QrIcon className="w-5 h-5 text-white" />
+                    ) : isVa ? (
+                      <Building2 className="w-5 h-5 text-white" />
+                    ) : (
+                      <CreditCard className="w-5 h-5 text-white" />
+                    )}
+                    <div>
+                      <h3 className="text-sm font-bold text-white font-mono uppercase tracking-wider">
+                        Midtrans Snap Payment Gateway
+                      </h3>
+                      <p className="text-[10px] font-mono text-[#777777]">
+                        Channel Dipilih:{" "}
+                        {isQris ? "QRIS Standar Nasional / E-Wallet" : isVa ? `${bankName} Virtual Account` : "Kartu Kredit / Debit Online"}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-[10px] font-mono px-2.5 py-1 rounded-full bg-[#BFDD25]/15 text-[#BFDD25] border border-[#BFDD25]/30 uppercase shrink-0">
+                    Midtrans Secured
+                  </span>
+                </div>
+
+                <div className="p-5 rounded-2xl bg-[#121212] border border-[#222222] space-y-3">
+                  <div className="flex items-center justify-between text-xs font-mono text-[#888888]">
+                    <span>Order Reference</span>
+                    <span className="text-white font-semibold">#{orderId || "-"}</span>
+                  </div>
+                  <p className="text-xs text-[#A1A1AA] leading-relaxed">
+                    Klik tombol <strong className="text-white">Bayar Sekarang via Midtrans</strong> di bawah untuk membuka popup resmi Midtrans Snap (QRIS, Virtual Account, GoPay/ShopeePay, atau Kartu). Status pembayaran akan diverifikasi otomatis melalui Midtrans Core API.
+                  </p>
+                </div>
+
+                {snapStatusMessage && (
+                  <div className="p-4 rounded-xl bg-[#141414] border border-[#2A2A2A] flex items-start gap-2.5 text-xs text-[#FAF9F6]/90">
+                    <AlertCircle className="w-4 h-4 text-[#BFDD25] shrink-0 mt-0.5" />
+                    <span>{snapStatusMessage}</span>
+                  </div>
+                )}
+
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <button
+                    type="button"
+                    disabled={isOpeningSnap || isLoadingOrder || !snapToken}
+                    onClick={handleOpenSnapPopup}
+                    className="flex-1 py-4 px-5 rounded-full bg-white hover:bg-zinc-200 text-black text-xs font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xl disabled:opacity-50"
+                  >
+                    <span>{isOpeningSnap ? "Membuka Midtrans Snap..." : "Bayar Sekarang via Midtrans"}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isVerifying}
+                    onClick={() => handleCheckPaymentStatus(false)}
+                    className="py-4 px-5 rounded-full bg-[#141414] hover:bg-[#1E1E1E] border border-[#282828] text-white text-xs font-mono font-semibold uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isVerifying ? "animate-spin" : ""}`} />
+                    <span>{isVerifying ? "Memeriksa..." : "Cek Status"}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* 1. QRIS SECTION (Demo Fallback Only) */}
+            {isDemoFallback && isQris && (
               <div className="p-6 sm:p-8 rounded-2xl bg-[#0A0A0A] border border-[#1E1E1E] space-y-6">
                 <div className="flex items-center justify-between pb-4 border-b border-[#1A1A1A]">
                   <div className="flex items-center gap-2.5">
@@ -496,8 +625,8 @@ function PaymentContent() {
               </div>
             )}
 
-            {/* 2. VIRTUAL ACCOUNT SECTION */}
-            {isVa && (
+            {/* 2. VIRTUAL ACCOUNT SECTION (Demo Fallback Only) */}
+            {isDemoFallback && isVa && (
               <div className="p-6 sm:p-8 rounded-2xl bg-[#0A0A0A] border border-[#1E1E1E] space-y-6">
                 <div className="flex items-center justify-between pb-4 border-b border-[#1A1A1A]">
                   <div className="flex items-center gap-2.5">
@@ -549,8 +678,8 @@ function PaymentContent() {
               </div>
             )}
 
-            {/* 3. CARD PAYMENT SECTION */}
-            {isCard && (
+            {/* 3. CARD PAYMENT SECTION (Demo Fallback Only) */}
+            {isDemoFallback && isCard && (
               <div className="p-6 sm:p-8 rounded-2xl bg-[#0A0A0A] border border-[#1E1E1E] space-y-4">
                 <div className="flex items-center gap-2.5">
                   <CreditCard className="w-5 h-5 text-white" />
@@ -794,22 +923,46 @@ function PaymentContent() {
 
               {/* Action Buttons: Monochrome Black & White */}
               <div className="space-y-3 pt-2">
-                <button
-                  type="button"
-                  disabled={isVerifying}
-                  onClick={handleConfirmPaid}
-                  className="w-full py-4 rounded-full bg-white hover:bg-zinc-200 text-black text-xs font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xl disabled:opacity-50 group"
-                >
-                  {isVerifying ? (
-                    <span>Memverifikasi Pembayaran...</span>
-                  ) : (
-                    <>
-                      <CheckCircle2 className="w-4 h-4 text-black" />
-                      <span>Saya Sudah Bayar</span>
+                {!isDemoFallback ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={isOpeningSnap || isLoadingOrder || !snapToken}
+                      onClick={handleOpenSnapPopup}
+                      className="w-full py-4 rounded-full bg-white hover:bg-zinc-200 text-black text-xs font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xl disabled:opacity-50 group"
+                    >
+                      <span>{isOpeningSnap ? "Membuka Midtrans Snap..." : "Bayar via Midtrans"}</span>
                       <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-                    </>
-                  )}
-                </button>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isVerifying}
+                      onClick={() => handleCheckPaymentStatus(false)}
+                      className="w-full py-3.5 rounded-full bg-[#141414] hover:bg-[#1E1E1E] border border-[#282828] text-white text-xs font-mono font-semibold uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${isVerifying ? "animate-spin" : ""}`} />
+                      <span>{isVerifying ? "Memeriksa Status..." : "Cek Status Pembayaran"}</span>
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={isVerifying}
+                    onClick={() => handleCheckPaymentStatus(true)}
+                    className="w-full py-4 rounded-full bg-white hover:bg-zinc-200 text-black text-xs font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xl disabled:opacity-50 group"
+                  >
+                    {isVerifying ? (
+                      <span>Memverifikasi Demo...</span>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="w-4 h-4 text-black" />
+                        <span>Simulasikan Pembayaran Demo</span>
+                        <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                      </>
+                    )}
+                  </button>
+                )}
 
                 <Link
                   href="/orders?tab=UNPAID"
@@ -846,16 +999,16 @@ function PaymentContent() {
 
             <button
               type="button"
-              disabled={isVerifying}
-              onClick={handleConfirmPaid}
+              disabled={isVerifying || isOpeningSnap}
+              onClick={() => (!isDemoFallback && snapToken ? handleOpenSnapPopup() : handleCheckPaymentStatus(isDemoFallback))}
               className="px-4 py-2.5 rounded-full bg-white hover:bg-zinc-200 text-black text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-1.5 cursor-pointer shadow-lg disabled:opacity-50 shrink-0 group"
             >
-              {isVerifying ? (
-                <span>Memverifikasi...</span>
+              {isVerifying || isOpeningSnap ? (
+                <span>Memproses...</span>
               ) : (
                 <>
                   <CheckCircle2 className="w-3.5 h-3.5 text-black" />
-                  <span>Saya Sudah Bayar</span>
+                  <span>{!isDemoFallback && snapToken ? "Bayar via Midtrans" : "Simulasikan Demo"}</span>
                   <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
                 </>
               )}

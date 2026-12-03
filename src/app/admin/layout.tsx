@@ -9,6 +9,7 @@ import { useLocation } from "@/context/LocationContext";
 import { motion, AnimatePresence } from "framer-motion";
 import AdminCommandPalette from "@/components/admin/AdminCommandPalette";
 import { signOutUser } from "@/app/actions/auth";
+import { isExplicitAdminEmail } from "@/lib/auth/roles";
 import { broadcastRealtime, subscribeRealtime } from "@/lib/realtime-bus";
 
 function AdminLayoutInner({ children }: { children: ReactNode }) {
@@ -48,7 +49,7 @@ function AdminLayoutInner({ children }: { children: ReactNode }) {
         email: u.email || "admin@tonalzone.id",
         avatar: u.avatar || "",
       });
-      const isElevated = u.email && (u.email.toLowerCase().includes("valenandra") || u.email.toLowerCase().includes("admin"));
+      const isElevated = isExplicitAdminEmail(u.email);
       if (u.role !== "ADMIN" && !isElevated) {
         router.replace(`/login?redirect=${encodeURIComponent(pathname)}`);
       }

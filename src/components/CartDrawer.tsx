@@ -107,17 +107,17 @@ export default function CartDrawer({ isOpen: propIsOpen, onClose: propOnClose }:
 
             {/* Multi-Select Action Bar */}
             {items.length > 0 && (
-              <div className="px-6 py-2.5 bg-[#101010] border-y border-[#1C1C1C] flex items-center justify-between text-xs font-mono shrink-0">
+              <div className="px-6 py-2.5 bg-[#101010] flex items-center justify-between text-xs font-mono shrink-0">
                 <button
                   type="button"
                   onClick={toggleSelectAll}
                   className="flex items-center gap-2.5 text-zinc-300 hover:text-white cursor-pointer select-none transition-colors"
                 >
                   <div
-                    className={`w-4 h-4 rounded border flex items-center justify-center transition-all ${
+                    className={`w-4 h-4 rounded flex items-center justify-center transition-all ${
                       isAllSelected
-                        ? "bg-white border-white text-black"
-                        : "bg-[#181818] border-[#383838] text-transparent hover:border-[#666]"
+                        ? "bg-[#BFDD25] text-black"
+                        : "bg-[#1C1C1C] text-transparent hover:bg-[#262626]"
                     }`}
                   >
                     <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
@@ -125,7 +125,7 @@ export default function CartDrawer({ isOpen: propIsOpen, onClose: propOnClose }:
                     </svg>
                   </div>
                   <span className="font-medium uppercase tracking-wider text-[11px]">
-                    Pilih Semua ({selectedItems.length}/{items.length})
+                    {selectedItems.length}/{items.length} {t("cart.itemsUnit")}
                   </span>
                 </button>
 
@@ -135,7 +135,7 @@ export default function CartDrawer({ isOpen: propIsOpen, onClose: propOnClose }:
                     onClick={removeSelectedItems}
                     className="text-[11px] font-mono text-zinc-500 hover:text-red-400 transition-colors uppercase cursor-pointer"
                   >
-                    Hapus ({selectedItems.length})
+                    {t("cart.remove")} ({selectedItems.length})
                   </button>
                 )}
               </div>
@@ -153,22 +153,22 @@ export default function CartDrawer({ isOpen: propIsOpen, onClose: propOnClose }:
                       initial={{ opacity: 0, y: 10 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, scale: 0.95 }}
-                      className={`rounded-2xl p-4 flex items-center gap-3.5 relative group transition-all shadow-sm border ${
+                      className={`rounded-2xl p-4 flex items-center gap-3.5 relative group transition-all shadow-sm ${
                         isSelected
-                          ? "bg-[#121212] border-[#2A2A2A]"
-                          : "bg-[#0E0E0E] border-[#181818] opacity-70 hover:opacity-95"
+                          ? "bg-[#141414]"
+                          : "bg-[#0F0F0F] opacity-70 hover:opacity-95"
                       }`}
                     >
                       {/* Checkbox */}
                       <button
                         type="button"
                         onClick={() => toggleSelectItem(item.id)}
-                        className={`w-4 h-4 rounded border flex items-center justify-center transition-all cursor-pointer shrink-0 ${
+                        className={`w-4 h-4 rounded flex items-center justify-center transition-all cursor-pointer shrink-0 ${
                           isSelected
-                            ? "bg-white border-white text-black shadow-sm"
-                            : "bg-[#181818] border-[#383838] text-transparent hover:border-[#666]"
+                            ? "bg-[#BFDD25] text-black shadow-sm"
+                            : "bg-[#1C1C1C] text-transparent hover:bg-[#262626]"
                         }`}
-                        aria-label={isSelected ? "Batal pilih item" : "Pilih item"}
+                        aria-label={isSelected ? "Unselect item" : "Select item"}
                       >
                         <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
                           <polyline points="20 6 9 17 4 12" />
@@ -258,7 +258,7 @@ export default function CartDrawer({ isOpen: propIsOpen, onClose: propOnClose }:
                   <p className="font-mono text-xs text-[#777777] uppercase mb-4">{t("cart.empty")}</p>
                   <button
                     onClick={onClose}
-                    className="px-6 py-2.5 bg-[#BFDD25] text-black text-xs font-mono font-bold rounded-full hover:bg-[#aecd20] transition-colors cursor-pointer uppercase shadow-[0_0_12px_rgba(191,221,37,0.3)] inline-flex items-center gap-1.5 group"
+                    className="px-6 py-2.5 bg-[#BFDD25] text-black text-xs font-mono font-bold rounded-full hover:bg-[#aecd20] transition-colors cursor-pointer uppercase inline-flex items-center gap-1.5 group"
                   >
                     <span>{t("cart.continueShopping")}</span>
                     <KeyboardArrowRight className="w-3.5 h-3.5 stroke-[2.5] group-hover:translate-x-0.5 transition-transform" />
@@ -269,7 +269,7 @@ export default function CartDrawer({ isOpen: propIsOpen, onClose: propOnClose }:
 
             {/* 3. Footer / Checkout Area */}
             {items.length > 0 && (
-              <div className="p-6 bg-[#0E0E0E] space-y-4 shrink-0 rounded-t-3xl shadow-2xl border-t border-[#1C1C1C]">
+              <div className="p-6 bg-[#101010] space-y-4 shrink-0 rounded-t-3xl shadow-[0_-12px_32px_rgba(0,0,0,0.65)]">
                 {/* Promo Code Box */}
                 <form onSubmit={handleApplyPromo} className="flex gap-2">
                   <input
@@ -277,7 +277,7 @@ export default function CartDrawer({ isOpen: propIsOpen, onClose: propOnClose }:
                     value={promoCode}
                     onChange={(e) => setPromoCode(e.target.value)}
                     placeholder={t("cart.promoPlaceholder")}
-                    className="bg-[#181818] rounded-full px-4 py-2.5 text-xs font-mono text-white outline-none flex-grow uppercase focus:ring-1 focus:ring-white/30 transition-all"
+                    className="bg-[#181818] rounded-full px-4 py-2.5 text-xs font-mono text-white outline-none flex-grow uppercase focus:ring-2 focus:ring-[#BFDD25]/70 transition-all"
                   />
                   <button
                     type="submit"
@@ -295,7 +295,7 @@ export default function CartDrawer({ isOpen: propIsOpen, onClose: propOnClose }:
                 {/* Totals based on selected items */}
                 <div className="space-y-1.5 font-mono text-xs text-[#888888]">
                   <div className="flex justify-between">
-                    <span>{t("cart.subtotal")} ({selectedItems.length} produk)</span>
+                    <span>{t("cart.subtotal")} ({selectedItems.length} {t("cart.itemsUnit")})</span>
                     <span className="font-bold text-white tracking-wide">{formatPrice(selectedSubtotal)}</span>
                   </div>
                   {discount > 0 && selectedSubtotal > 0 && (
@@ -318,7 +318,7 @@ export default function CartDrawer({ isOpen: propIsOpen, onClose: propOnClose }:
                     href="/checkout"
                     onClick={onClose}
                     variant="neon"
-                    className="w-full py-3.5 text-xs font-bold tracking-[0.2em] uppercase rounded-full shadow-[0_0_20px_rgba(212,255,0,0.2)] flex items-center justify-center gap-2 group"
+                    className="w-full py-3.5 text-xs font-bold tracking-[0.2em] uppercase rounded-full flex items-center justify-center gap-2 group"
                   >
                     <span>{t("cart.proceedToCheckout")} ({selectedItems.length})</span>
                     <KeyboardArrowRight className="w-4 h-4 stroke-[2.5] group-hover:translate-x-0.5 transition-transform" />
@@ -327,9 +327,9 @@ export default function CartDrawer({ isOpen: propIsOpen, onClose: propOnClose }:
                   <button
                     type="button"
                     disabled
-                    className="w-full py-3.5 text-xs font-mono font-bold tracking-[0.2em] uppercase rounded-full bg-[#181818] text-zinc-600 border border-[#242424] cursor-not-allowed flex items-center justify-center select-none"
+                    className="w-full py-3.5 text-xs font-mono font-bold tracking-[0.2em] uppercase rounded-full bg-[#181818] text-zinc-500 cursor-not-allowed flex items-center justify-center select-none"
                   >
-                    PILIH PRODUK DULU (0)
+                    {t("cart.selectFirst")} (0)
                   </button>
                 )}
               </div>

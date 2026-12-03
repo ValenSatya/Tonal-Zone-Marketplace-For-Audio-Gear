@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { productRepo } from "@/lib/supabase-db";
+import { requireSellerStore } from "@/lib/auth/guard";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -33,6 +34,9 @@ export async function GET(request: Request, { params }: RouteParams) {
  * Quick update product details (Price, Stock, Status, Name, Images).
  */
 export async function PATCH(request: Request, { params }: RouteParams) {
+  const sellerAuth = await requireSellerStore(request);
+  if (sellerAuth.error) return sellerAuth.error;
+
   try {
     const { id } = await params;
     if (!id) {
@@ -43,6 +47,13 @@ export async function PATCH(request: Request, { params }: RouteParams) {
     const existing = await productRepo.findById(id);
     if (!existing) {
       return NextResponse.json({ success: false, error: "Produk tidak ditemukan di database." }, { status: 404 });
+    }
+
+    if (sellerAuth.user.role !== "ADMIN" && existing.storeId !== sellerAuth.store.id) {
+      return NextResponse.json(
+        { success: false, error: "Akses ditolak. Produk ini bukan milik toko Anda." },
+        { status: 403 }
+      );
     }
 
     const updates: Record<string, any> = {};
@@ -112,6 +123,9 @@ export async function PATCH(request: Request, { params }: RouteParams) {
  * Delete a product from seller's catalog in Supabase.
  */
 export async function DELETE(request: Request, { params }: RouteParams) {
+  const sellerAuth = await requireSellerStore(request);
+  if (sellerAuth.error) return sellerAuth.error;
+
   try {
     const { id } = await params;
     if (!id) {
@@ -121,6 +135,13 @@ export async function DELETE(request: Request, { params }: RouteParams) {
     const existing = await productRepo.findById(id);
     if (!existing) {
       return NextResponse.json({ success: false, error: "Produk tidak ditemukan." }, { status: 404 });
+    }
+
+    if (sellerAuth.user.role !== "ADMIN" && existing.storeId !== sellerAuth.store.id) {
+      return NextResponse.json(
+        { success: false, error: "Akses ditolak. Produk ini bukan milik toko Anda." },
+        { status: 403 }
+      );
     }
 
     const deleted = await productRepo.delete(id);

@@ -105,6 +105,8 @@ function MessagesContent() {
 
   // Scroll management & Realtime notification
   const [isUserScrolledUp, setIsUserScrolledUp] = useState(false);
+  const isUserScrolledUpRef = useRef(false);
+  const lastFetchedCountRef = useRef<Record<string, number>>({});
   const [hasNewUnseen, setHasNewUnseen] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -354,6 +356,10 @@ function MessagesContent() {
               orderCard: m.orderCard,
             }));
 
+            const prevCount = lastFetchedCountRef.current[selectedContactId] ?? -1;
+            const hasNewMessages = mapped.length > prevCount && prevCount >= 0;
+            lastFetchedCountRef.current[selectedContactId] = mapped.length;
+
             setChatMessages((prev) => {
               const currentList = prev[selectedContactId] || [];
               if (
@@ -366,7 +372,7 @@ function MessagesContent() {
               }
 
               if (mapped.length > currentList.length) {
-                if (isUserScrolledUp) {
+                if (isUserScrolledUpRef.current) {
                   setHasNewUnseen(true);
                 } else {
                   setTimeout(() => scrollToBottom("smooth"), 50);
@@ -379,12 +385,14 @@ function MessagesContent() {
               };
             });
 
-            // Mark conversation as read in background
-            fetch(`/api/messages/${selectedContactId}`, {
-              method: "PATCH",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ role: "buyer" }),
-            }).catch(() => {});
+            // Mark conversation as read only on initial load or when new messages arrive
+            if (!silent || hasNewMessages) {
+              fetch(`/api/messages/${selectedContactId}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ role: "buyer" }),
+              }).catch(() => {});
+            }
           }
         }
       } catch (err) {
@@ -401,7 +409,7 @@ function MessagesContent() {
     }, 4000);
 
     return () => clearInterval(pollInterval);
-  }, [selectedContactId, isUserScrolledUp]);
+  }, [selectedContactId]);
 
   // Real-time Instant Cross-Tab Sync via BroadcastChannel
   useEffect(() => {
@@ -430,7 +438,7 @@ function MessagesContent() {
           if (list.some((x) => x.id === newItem.id || (x.text === newItem.text && x.sender === newItem.sender))) {
             return prev;
           }
-          if (isUserScrolledUp) {
+          if (isUserScrolledUpRef.current) {
             setHasNewUnseen(true);
           } else {
             setTimeout(() => scrollToBottom("smooth"), 50);
@@ -456,7 +464,7 @@ function MessagesContent() {
       channel.removeEventListener("message", onChannelMessage);
       channel.close();
     };
-  }, [selectedContactId, isUserScrolledUp]);
+  }, [selectedContactId]);
 
   const activeContact = useMemo(() => {
     return contacts.find((c) => c.id === selectedContactId) || contacts[0];
@@ -487,6 +495,7 @@ function MessagesContent() {
 
   const scrollToBottom = (behavior: ScrollBehavior = "smooth") => {
     messagesEndRef.current?.scrollIntoView({ behavior });
+    isUserScrolledUpRef.current = false;
     setIsUserScrolledUp(false);
     setHasNewUnseen(false);
   };
@@ -496,6 +505,7 @@ function MessagesContent() {
     if (!el) return;
     const distanceToBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     const isUp = distanceToBottom > 120;
+    isUserScrolledUpRef.current = isUp;
     setIsUserScrolledUp(isUp);
     if (!isUp) {
       setHasNewUnseen(false);

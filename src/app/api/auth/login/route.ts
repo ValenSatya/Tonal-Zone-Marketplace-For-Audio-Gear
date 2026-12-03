@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { userRepo, extractBrandFromStoreName } from "@/lib/supabase-db";
-import { sanitizeAvatarForCookie } from "@/lib/auth/roles";
-import { verifyPassword, hashPassword, signSession } from "@/lib/auth/security";
+import { sanitizeAvatarForCookie, isExplicitAdminEmail } from "@/lib/auth/roles";
+import { verifyPassword, signSession } from "@/lib/auth/security";
 
 export async function POST(request: Request) {
   try {
@@ -26,18 +26,22 @@ export async function POST(request: Request) {
     }
 
     // --- SECURE PASSWORD VERIFICATION ---
-    if (dbUser.passwordHash) {
-      const isPasswordValid = verifyPassword(password, dbUser.passwordHash);
-      if (!isPasswordValid) {
-        return NextResponse.json(
-          { success: false, error: "Kata sandi salah. Silakan periksa kembali kata sandi Anda." },
-          { status: 401 }
-        );
-      }
-    } else {
-      // Legacy seed user auto-upgrade: hash and store password for future logins
-      const newHash = hashPassword(password);
-      await userRepo.updatePassword(cleanEmail, newHash);
+    if (!dbUser.passwordHash || dbUser.passwordHash === "hashed") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Akun ini belum memiliki kata sandi aktif. Silakan masuk via Google atau gunakan Reset Kata Sandi.",
+        },
+        { status: 401 }
+      );
+    }
+
+    const isPasswordValid = verifyPassword(password, dbUser.passwordHash);
+    if (!isPasswordValid) {
+      return NextResponse.json(
+        { success: false, error: "Kata sandi salah. Silakan periksa kembali kata sandi Anda." },
+        { status: 401 }
+      );
     }
 
     let storeStatus = "NONE";
@@ -76,9 +80,11 @@ export async function POST(request: Request) {
       ? detectedBrand || dbUser?.store?.brandName || "MOONDROP"
       : null;
 
-    const finalRole = isSeller
-      ? (dbUser?.role === "ADMIN" ? "ADMIN" : "SELLER")
-      : (dbUser?.role || (cleanEmail.includes("admin") ? "ADMIN" : "BUYER"));
+    const finalRole = isExplicitAdminEmail(cleanEmail) || dbUser?.role === "ADMIN"
+      ? "ADMIN"
+      : isSeller
+      ? "SELLER"
+      : (dbUser?.role || "BUYER");
 
     const userSession = {
       id: dbUser.id,

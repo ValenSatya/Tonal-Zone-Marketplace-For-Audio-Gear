@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { orderRepo } from "@/lib/supabase-db";
+import { requireOrderAccess } from "@/lib/auth/guard";
 
 export async function POST(
   request: Request,
@@ -7,6 +8,9 @@ export async function POST(
 ) {
   try {
     const { id } = await params;
+    const access = await requireOrderAccess(id, "buyer");
+    if (access.error) return access.error;
+
     const body = await request.json();
     const { reason = "Audio Defect / Channel Imbalance" } = body;
 

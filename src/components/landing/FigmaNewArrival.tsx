@@ -96,24 +96,24 @@ export default function FigmaNewArrival() {
   }, [allProducts, activeCategory, customArrivals]);
 
   return (
-    <section className="w-full bg-[#030303] py-32 lg:py-40">
+    <section className="w-full bg-[#030303] py-16 sm:py-24 lg:py-32">
       <div className="w-full max-w-[1360px] mx-auto px-5 sm:px-8 lg:px-12">
-        {/* Top Header Row (x: 64, y: 782, w: 1152, h: 96) */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-16 lg:mb-20">
-          {/* Heading 2: "NEW ARRIVAL" - General Sans */}
-          <h2 className="font-sans font-medium text-5xl sm:text-6xl text-[#e5e2e1] tracking-[-3.2px] leading-none uppercase">
+        {/* Top Header Row */}
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 sm:gap-6 mb-10 sm:mb-14 lg:mb-16">
+          {/* Heading 2: "NEW ARRIVAL" */}
+          <h2 className="font-sans font-medium text-4xl sm:text-5xl lg:text-6xl text-[#e5e2e1] tracking-tight sm:tracking-[-2.4px] leading-none uppercase">
             {t("landing.newArrival")}
           </h2>
 
-          {/* Category Tabs: Ear Phones, TWS, Cable, Headphones - General Sans */}
-          <div className="flex items-center gap-6 overflow-x-auto scrollbar-none pb-2 md:pb-0">
+          {/* Category Tabs: Ear Phones, TWS, Cable, Headphones */}
+          <div className="flex items-center gap-4 sm:gap-6 overflow-x-auto no-scrollbar pb-1 md:pb-0">
             {CATEGORIES.map((cat) => {
               const isActive = activeCategory === cat;
               return (
                 <button
                   key={cat}
                   onClick={() => setActiveCategory(cat)}
-                  className={`font-sans font-medium text-[12px] leading-[14px] tracking-[2.4px] uppercase py-1.5 px-3 transition-colors cursor-pointer ${
+                  className={`font-sans font-medium text-[11px] sm:text-[12px] leading-[14px] tracking-[2px] sm:tracking-[2.4px] uppercase py-1.5 px-2.5 sm:px-3 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     isActive
                       ? "text-[#BFDD25] border-b-2 border-[#BFDD25]"
                       : "text-[#c4c7c8] hover:text-white"
@@ -126,16 +126,15 @@ export default function FigmaNewArrival() {
           </div>
         </div>
 
-        {/* Products Grid: Sourced dynamically from database with links to /product/[id] */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8">
+        {/* Products Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 sm:gap-6 lg:gap-8">
           {isLoading && displayedProducts.length === 0 ? (
-            // Subtle loading skeleton
             [...Array(3)].map((_, i) => (
               <div key={i} className="w-full flex flex-col animate-pulse">
-                <div className="w-full aspect-[4/5] lg:aspect-[3/4] bg-[#0c0c0c]" />
+                <div className="w-full aspect-square sm:aspect-[4/5] lg:aspect-[3/4] rounded-2xl bg-[#101010]" />
                 <div className="pt-4 space-y-2">
-                  <div className="h-6 w-3/4 bg-[#141414]" />
-                  <div className="h-4 w-1/2 bg-[#141414]" />
+                  <div className="h-6 w-3/4 rounded-lg bg-[#141414]" />
+                  <div className="h-4 w-1/2 rounded-lg bg-[#141414]" />
                 </div>
               </div>
             ))
@@ -147,8 +146,8 @@ export default function FigmaNewArrival() {
                 prefetch={false}
                 className="w-full flex flex-col group cursor-pointer"
               >
-                {/* Taller Image */}
-                <div className="relative w-full aspect-[4/5] lg:aspect-[3/4] overflow-hidden bg-[#050505]">
+                {/* Product Image Box */}
+                <div className="relative w-full aspect-square sm:aspect-[4/5] lg:aspect-[3/4] rounded-2xl overflow-hidden bg-[#101010]">
                   <img
                     src={resolveOfflineImage(prod.image, prod.category, prod.name, prod.id)}
                     alt={prod.name}
@@ -163,18 +162,18 @@ export default function FigmaNewArrival() {
                     className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700"
                   />
                   {prod.badge && (
-                    <div className="absolute top-4 left-4 bg-[#2e2e2e] px-3.5 py-1.5 text-[10px] font-sans font-bold text-white rounded-full uppercase tracking-wider shadow-md leading-none">
+                    <div className="absolute top-3.5 left-3.5 bg-[#181818]/90 backdrop-blur-sm px-3.5 py-1.5 text-[10px] font-sans font-bold text-white rounded-full uppercase tracking-wider shadow-md leading-none">
                       {prod.badge}
                     </div>
                   )}
                 </div>
 
                 {/* Direct Text Below Image */}
-                <div className="pt-4 flex flex-col items-start">
-                  <h4 className="font-sans font-medium text-2xl sm:text-[26px] leading-[36px] text-[#e5e2e1] group-hover:text-white transition-colors truncate w-full">
+                <div className="pt-3.5 sm:pt-4 flex flex-col items-start">
+                  <h4 className="font-sans font-medium text-lg sm:text-xl lg:text-[24px] leading-snug text-[#e5e2e1] group-hover:text-white transition-colors truncate w-full">
                     {prod.name}
                   </h4>
-                  <p className="font-sans font-normal text-sm sm:text-base leading-relaxed tracking-[2px] text-[#c4c7c8] mt-1">
+                  <p className="font-sans font-normal text-sm sm:text-base leading-relaxed tracking-[1.5px] text-[#c4c7c8] mt-1">
                     {formatPrice(prod.price)}
                   </p>
                 </div>

@@ -8,6 +8,114 @@ const SNAP_API_URL = IS_PRODUCTION
   ? "https://app.midtrans.com/snap/v1/transactions"
   : "https://app.sandbox.midtrans.com/snap/v1/transactions";
 
+const CORE_API_BASE = IS_PRODUCTION
+  ? "https://api.midtrans.com/v2"
+  : "https://api.sandbox.midtrans.com/v2";
+
+const ALL_ENABLED_PAYMENTS = [
+  "other_qris",
+  "gopay",
+  "shopeepay",
+  "bca_va",
+  "bni_va",
+  "bri_va",
+  "echannel",
+  "credit_card",
+];
+
+export function mapPaymentMethodToEnabledPayments(paymentMethod?: string): string[] {
+  switch ((paymentMethod || "").toUpperCase()) {
+    case "MIDTRANS_QRIS":
+    case "QRIS":
+      return ["other_qris", "gopay", "shopeepay"];
+    case "MIDTRANS_GOPAY":
+    case "GOPAY":
+      return ["gopay"];
+    case "MIDTRANS_BCA_VA":
+    case "BCA_VA":
+      return ["bca_va"];
+    case "MIDTRANS_BNI_VA":
+    case "BNI_VA":
+      return ["bni_va"];
+    case "MIDTRANS_BRI_VA":
+    case "BRI_VA":
+      return ["bri_va"];
+    case "MIDTRANS_MANDIRI_VA":
+    case "MANDIRI_VA":
+    case "MANDIRI_BILL":
+      return ["echannel"];
+    case "MIDTRANS_CREDIT_CARD":
+    case "CREDIT_CARD":
+      return ["credit_card"];
+    default:
+      return ALL_ENABLED_PAYMENTS;
+  }
+}
+
+export interface MidtransStatusResult {
+  success: boolean;
+  statusCode?: string;
+  transactionStatus?: string;
+  fraudStatus?: string;
+  grossAmount?: string;
+  paymentType?: string;
+  raw?: Record<string, any>;
+  error?: string;
+}
+
+/**
+ * Verifies real-time transaction status against Midtrans Core API v2.
+ */
+export async function getMidtransTransactionStatus(orderId: string): Promise<MidtransStatusResult> {
+  try {
+    const authHeader = `Basic ${Buffer.from(MIDTRANS_SERVER_KEY + ":").toString("base64")}`;
+    const res = await fetch(`${CORE_API_BASE}/${encodeURIComponent(orderId)}/status`, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: authHeader,
+      },
+      cache: "no-store",
+    });
+
+    const data = (await res.json().catch(() => ({}))) as Record<string, any>;
+    const statusCode = String(data.status_code || res.status);
+
+    if (res.status === 404 || statusCode === "404") {
+      return {
+        success: true,
+        statusCode: "404",
+        transactionStatus: "not_found",
+        raw: data,
+      };
+    }
+
+    if (!res.ok) {
+      return {
+        success: false,
+        statusCode,
+        error: String(data.status_message || `Midtrans HTTP ${res.status}`),
+        raw: data,
+      };
+    }
+
+    return {
+      success: true,
+      statusCode,
+      transactionStatus: data.transaction_status ? String(data.transaction_status) : undefined,
+      fraudStatus: data.fraud_status ? String(data.fraud_status) : undefined,
+      grossAmount: data.gross_amount ? String(data.gross_amount) : undefined,
+      paymentType: data.payment_type ? String(data.payment_type) : undefined,
+      raw: data,
+    };
+  } catch (error: unknown) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Failed to verify status with Midtrans",
+    };
+  }
+}
+
 export interface MidtransItemDetail {
   id: string;
   price: number;
@@ -63,33 +171,36 @@ export async function createMidtransSnapTransaction(
       ];
     } else {
       for (const sub of parentOrder.subOrders) {
+        const safeStoreName = sub.storeName || "TonalZone Store";
         for (const item of sub.items) {
+          const safeProdId = String(item.productId || "ITEM").substring(0, 50);
+          const safeProdName = String(item.productName || "Audiophile Gear").substring(0, 35);
           itemDetails.push({
-            id: item.productId.substring(0, 50),
+            id: safeProdId,
             price: item.priceIDR,
             quantity: item.quantity,
-            name: `${item.productName.substring(0, 35)} (${sub.storeName.substring(0, 10)})`,
-            merchant_name: sub.storeName,
+            name: `${safeProdName} (${safeStoreName.substring(0, 10)})`,
+            merchant_name: safeStoreName,
           });
         }
 
         // Add Shipping per Store
         if (sub.shippingFeeIDR > 0) {
           itemDetails.push({
-            id: `SHP-${sub.id.substring(0, 20)}`,
+            id: `SHP-${String(sub.id || "ORD").substring(0, 20)}`,
             price: sub.shippingFeeIDR,
             quantity: 1,
-            name: `Shipping: ${sub.courierCode} (${sub.storeName.substring(0, 15)})`,
+            name: `Shipping: ${sub.courierCode || "JNE"} (${safeStoreName.substring(0, 15)})`,
           });
         }
 
         // Add Insurance per Store
         if (sub.insuranceFeeIDR > 0) {
           itemDetails.push({
-            id: `INS-${sub.id.substring(0, 20)}`,
+            id: `INS-${String(sub.id || "ORD").substring(0, 20)}`,
             price: sub.insuranceFeeIDR,
             quantity: 1,
-            name: `Cargo Insurance (${sub.storeName.substring(0, 15)})`,
+            name: `Cargo Insurance (${safeStoreName.substring(0, 15)})`,
           });
         }
       }
@@ -140,22 +251,13 @@ export async function createMidtransSnapTransaction(
           country_code: "IDN",
         },
       },
-      enabled_payments: [
-        "qris",
-        "gopay",
-        "shopeepay",
-        "bca_va",
-        "bni_va",
-        "bri_va",
-        "mandiri_clickpay",
-        "credit_card",
-      ],
+      enabled_payments: mapPaymentMethodToEnabledPayments(parentOrder.paymentMethod),
       credit_card: {
         secure: true,
       },
       callbacks: {
-        finish: `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/checkout/success?order_id=${parentOrder.id}`,
-        unfinish: `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/checkout/failed?orderId=${parentOrder.id}&status=unfinish`,
+        finish: `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/checkout/success?orderId=${parentOrder.id}`,
+        unfinish: `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/checkout/payment?orderId=${parentOrder.id}&status=unfinish`,
         error: `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/checkout/failed?orderId=${parentOrder.id}&status=error`,
       },
     };
@@ -163,7 +265,7 @@ export async function createMidtransSnapTransaction(
     // 3. Request Snap Token from Midtrans API (or Sandbox Fallback)
     const authHeader = `Basic ${Buffer.from(MIDTRANS_SERVER_KEY + ":").toString("base64")}`;
 
-    const res = await fetch(SNAP_API_URL, {
+    let res = await fetch(SNAP_API_URL, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -172,6 +274,22 @@ export async function createMidtransSnapTransaction(
       },
       body: JSON.stringify(snapPayload),
     });
+
+    if (res.status === 400) {
+      // Retry without channel restriction if a specific channel isn't enabled on Sandbox merchant dashboard
+      const errPreview = await res.text();
+      console.warn("[Midtrans Snap] Channel-restricted request rejected, retrying with all Snap channels:", errPreview);
+      const { enabled_payments: _ignored, ...unrestrictedPayload } = snapPayload;
+      res = await fetch(SNAP_API_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          Authorization: authHeader,
+        },
+        body: JSON.stringify({ ...unrestrictedPayload, enabled_payments: ALL_ENABLED_PAYMENTS }),
+      });
+    }
 
     if (res.ok) {
       const data = (await res.json()) as { token: string; redirect_url: string };

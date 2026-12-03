@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { chatSettingsRepo } from "@/lib/supabase-db";
+import { requireSellerStore } from "@/lib/auth/guard";
 
 /**
  * GET /api/seller/chat-settings
@@ -43,7 +44,11 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { storeId = "store-official", ...updates } = body;
+    const { storeId: requestedStoreId, ...updates } = body;
+
+    const sellerAuth = await requireSellerStore(request, { storeId: requestedStoreId });
+    if (sellerAuth.error) return sellerAuth.error;
+    const storeId = sellerAuth.store.id;
 
     const updated = await chatSettingsRepo.updateSettings(storeId, updates);
     const liveStatus = await chatSettingsRepo.isStoreOpen(storeId);

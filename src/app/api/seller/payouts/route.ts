@@ -1,82 +1,9 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import { orderRepo, payoutRepo, storeRepo, userRepo } from "@/lib/supabase-db";
-import { verifySession } from "@/lib/auth/security";
+import { orderRepo, payoutRepo } from "@/lib/supabase-db";
+import { BASELINE_RATES } from "@/lib/currency/engine";
+import { requireSellerStore } from "@/lib/auth/guard";
 
-const USD_TO_IDR_RATE = 15500;
-
-/**
- * Helper to resolve the authenticated seller's store
- */
-async function resolveCurrentStore(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const explicitStoreId = searchParams.get("storeId");
-  const explicitEmail = searchParams.get("email") || searchParams.get("sellerEmail");
-
-  if (explicitStoreId) {
-    let store = await storeRepo.findById(explicitStoreId);
-    if (!store) store = await storeRepo.findByUserId(explicitStoreId);
-    if (!store) store = await storeRepo.findByName(explicitStoreId);
-    if (store) return store;
-    return {
-      id: explicitStoreId,
-      userId: "usr-seller",
-      storeName: "Toko Saya",
-      status: "APPROVED",
-      storeType: "RETAIL_MERCHANT",
-      createdAt: "2024-01-01",
-      updatedAt: "2024-01-01",
-    };
-  }
-
-  if (explicitEmail) {
-    const user = await userRepo.findByEmail(explicitEmail);
-    if (user?.store) return user.store;
-    if (user?.id) {
-      const store = await storeRepo.findByUserId(user.id);
-      if (store) return store;
-    }
-    return null;
-  }
-
-  // Check session cookie
-  let hasActiveSession = false;
-  try {
-    const cookieStore = await cookies();
-    const sessionCookie = cookieStore.get("tonalzone_session");
-    if (sessionCookie?.value) {
-      const session = verifySession<{ id?: string; email?: string; storeId?: string }>(sessionCookie.value);
-      if (session) {
-        hasActiveSession = true;
-        if (session.storeId) {
-          const store = await storeRepo.findById(session.storeId);
-          if (store) return store;
-        }
-        if (session.email) {
-          const user = await userRepo.findByEmail(session.email);
-          if (user?.store) return user.store;
-          if (user?.id) {
-            const store = await storeRepo.findByUserId(user.id);
-            if (store) return store;
-          }
-        }
-      }
-    }
-  } catch (e) {
-    console.error("Error reading session in seller/payouts:", e);
-  }
-
-  // If user is authenticated, do not leak Moondrop payouts
-  if (hasActiveSession) {
-    return null;
-  }
-
-  // Fallback to official Moondrop store ONLY for unauthenticated public requests
-  const moondropStore = await storeRepo.findById("store-moondrop-official");
-  if (moondropStore) return moondropStore;
-
-  return null;
-}
+const USD_TO_IDR_RATE = BASELINE_RATES.IDR;
 
 export interface PayoutTransactionItem {
   id: string;
@@ -191,21 +118,11 @@ async function computeWallet(storeId: string) {
  * Get wallet balances and transaction history for the authenticated store
  */
 export async function GET(request: Request) {
-  try {
-    const store = await resolveCurrentStore(request);
-    if (!store) {
-      return NextResponse.json({
-        success: true,
-        availableUSD: 0,
-        availableIDR: 0,
-        inEscrowUSD: 0,
-        inEscrowIDR: 0,
-        lifetimeUSD: 0,
-        lifetimeIDR: 0,
-        transactions: [],
-      });
-    }
+  const sellerAuth = await requireSellerStore(request);
+  if (sellerAuth.error) return sellerAuth.error;
+  const { store } = sellerAuth;
 
+  try {
     const wallet = await computeWallet(store.id);
 
     return NextResponse.json({
@@ -229,14 +146,11 @@ export async function GET(request: Request) {
  * Request bank withdrawal from available wallet balance
  */
 export async function POST(request: Request) {
+  const sellerAuth = await requireSellerStore(request);
+  if (sellerAuth.error) return sellerAuth.error;
+  const { store } = sellerAuth;
+
   try {
-    const store = await resolveCurrentStore(request);
-    if (!store) {
-      return NextResponse.json(
-        { success: false, error: "Unauthorized: Store not found." },
-        { status: 401 }
-      );
-    }
 
     const body = await request.json();
     const { amountUSD, amountIDR, bankName, bankAccount, accountHolder } = body;

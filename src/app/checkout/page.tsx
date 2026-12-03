@@ -15,6 +15,7 @@ import { triggerAppNotification } from "@/context/NotificationContext";
 import { broadcastRealtime } from "@/lib/realtime-bus";
 import { resolveOfflineImage } from "@/lib/products-db";
 import type { DbUserAddress } from "@/lib/supabase-db";
+import { openMidtransSnap } from "@/components/MidtransSnapScript";
 import {
   ShieldCheck,
   Truck,
@@ -380,6 +381,11 @@ export default function CheckoutPage() {
         }),
       });
 
+      if (res.status === 401) {
+        router.push("/login?redirect=/checkout");
+        return;
+      }
+
       const data = await res.json();
       if (!res.ok || !data.success) {
         throw new Error(data.error || "Gagal membuat pesanan.");
@@ -401,6 +407,8 @@ export default function CheckoutPage() {
               orderId: finalOrderId,
               parentOrderId: data.orderId || finalOrderId,
               paymentMethod: selectedPaymentMethod,
+              midtransSnapToken: data.snapToken || "",
+              midtransRedirectUrl: data.redirectUrl || "",
               courierCode: selectedCourier?.code || "JNE",
               courierName: selectedCourier?.name || "JNE Express",
               shippingFee: shippingFee,
@@ -431,8 +439,33 @@ export default function CheckoutPage() {
         clearCart();
       }
 
-      // Redirect to dedicated payment instruction page
-      router.push(`/checkout/payment?orderId=${finalOrderId}&method=${selectedPaymentMethod}`);
+      const snapOutcome = await openMidtransSnap({
+        snapToken: data.snapToken,
+        redirectUrl: data.redirectUrl,
+        callbacks: {
+          onSuccess: async () => {
+            await fetch("/api/checkout/verify-payment", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ orderId: finalOrderId }),
+            }).catch(() => {});
+            router.push(`/checkout/success?orderId=${encodeURIComponent(finalOrderId)}&method=${encodeURIComponent(selectedPaymentMethod)}`);
+          },
+          onPending: () => {
+            router.push(`/checkout/payment?orderId=${encodeURIComponent(finalOrderId)}&method=${encodeURIComponent(selectedPaymentMethod)}&status=pending`);
+          },
+          onError: () => {
+            router.push(`/checkout/failed?orderId=${encodeURIComponent(finalOrderId)}&status=error`);
+          },
+          onClose: () => {
+            router.push(`/checkout/payment?orderId=${encodeURIComponent(finalOrderId)}&method=${encodeURIComponent(selectedPaymentMethod)}`);
+          },
+        },
+      });
+
+      if (snapOutcome === "demo_fallback" || snapOutcome === "unavailable") {
+        router.push(`/checkout/payment?orderId=${encodeURIComponent(finalOrderId)}&method=${encodeURIComponent(selectedPaymentMethod)}`);
+      }
     } catch (err: any) {
       setErrorMessage(err.message || "Gagal memproses pesanan.");
       setIsSubmitting(false);
@@ -478,12 +511,12 @@ export default function CheckoutPage() {
           )}
         </AnimatePresence>
 
-        <form id="checkout-form" onSubmit={handleCheckoutSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-6 pb-28 lg:pb-0">
+        <form id="checkout-form" onSubmit={handleCheckoutSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-6 pb-32 lg:pb-0">
           {/* Left Column: Address, Courier, Promo (Col 7) */}
           <div className="lg:col-span-7 space-y-6">
             {/* Shipping Address Card (Rounded-2xl, Zero Border) */}
             <div className="rounded-2xl bg-[#0A0A0A] p-5 sm:p-7 space-y-4 sm:space-y-5 border-0">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-white uppercase tracking-wider font-mono flex items-center gap-2">
                   <MapPin className="w-4 h-4 text-white" />
                   <span>Alamat Pengiriman</span>
@@ -503,7 +536,7 @@ export default function CheckoutPage() {
                     value={recipientName}
                     onChange={(e) => setRecipientName(e.target.value)}
                     placeholder="Contoh: Valen Satya"
-                    className="w-full px-4 py-3 rounded-xl bg-[#161616] hover:bg-[#1A1A1A] focus:bg-[#1C1C1C] ring-1 ring-white/10 hover:ring-white/20 focus:ring-1 focus:ring-[#BFDD25] text-xs text-white placeholder:text-[#666666] outline-none transition-all shadow-inner border-0"
+                    className="w-full px-4 py-3 rounded-xl bg-[#161616] hover:bg-[#1B1B1B] focus:bg-[#1E1E1E] focus:ring-2 focus:ring-[#BFDD25]/70 text-xs text-white placeholder:text-[#666666] outline-none transition-all shadow-inner"
                     required
                   />
                 </div>
@@ -517,7 +550,7 @@ export default function CheckoutPage() {
                     value={recipientPhone}
                     onChange={(e) => setRecipientPhone(e.target.value)}
                     placeholder="08123456789"
-                    className="w-full px-4 py-3 rounded-xl bg-[#161616] hover:bg-[#1A1A1A] focus:bg-[#1C1C1C] ring-1 ring-white/10 hover:ring-white/20 focus:ring-1 focus:ring-[#BFDD25] text-xs text-white placeholder:text-[#666666] outline-none transition-all shadow-inner border-0"
+                    className="w-full px-4 py-3 rounded-xl bg-[#161616] hover:bg-[#1B1B1B] focus:bg-[#1E1E1E] focus:ring-2 focus:ring-[#BFDD25]/70 text-xs text-white placeholder:text-[#666666] outline-none transition-all shadow-inner"
                     required
                   />
                 </div>
@@ -531,7 +564,7 @@ export default function CheckoutPage() {
                   <select
                     value={country}
                     onChange={(e) => handleCountryChange(e.target.value)}
-                    className="w-full px-4 py-3 rounded-xl bg-[#161616] hover:bg-[#1A1A1A] focus:bg-[#1C1C1C] ring-1 ring-white/10 hover:ring-white/20 focus:ring-1 focus:ring-[#BFDD25] text-xs text-white outline-none cursor-pointer transition-all shadow-inner border-0"
+                    className="w-full px-4 py-3 rounded-xl bg-[#161616] hover:bg-[#1B1B1B] focus:bg-[#1E1E1E] focus:ring-2 focus:ring-[#BFDD25]/70 text-xs text-white outline-none cursor-pointer transition-all shadow-inner"
                   >
                     {Object.keys(ADDRESS_DATA).map((c) => (
                       <option key={c} value={c} className="bg-[#181818] text-white">
@@ -548,7 +581,7 @@ export default function CheckoutPage() {
                   <select
                     value={province}
                     onChange={(e) => handleProvinceChange(e.target.value)}
-                    className="w-full px-4 py-3 rounded-xl bg-[#161616] hover:bg-[#1A1A1A] focus:bg-[#1C1C1C] ring-1 ring-white/10 hover:ring-white/20 focus:ring-1 focus:ring-[#BFDD25] text-xs text-white outline-none cursor-pointer transition-all shadow-inner border-0"
+                    className="w-full px-4 py-3 rounded-xl bg-[#161616] hover:bg-[#1B1B1B] focus:bg-[#1E1E1E] focus:ring-2 focus:ring-[#BFDD25]/70 text-xs text-white outline-none cursor-pointer transition-all shadow-inner"
                   >
                     {Object.keys(ADDRESS_DATA[country] || {}).map((p) => (
                       <option key={p} value={p} className="bg-[#181818] text-white">
@@ -565,7 +598,7 @@ export default function CheckoutPage() {
                   <select
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
-                    className="w-full px-4 py-3 rounded-xl bg-[#161616] hover:bg-[#1A1A1A] focus:bg-[#1C1C1C] ring-1 ring-white/10 hover:ring-white/20 focus:ring-1 focus:ring-[#BFDD25] text-xs text-white outline-none cursor-pointer transition-all shadow-inner border-0"
+                    className="w-full px-4 py-3 rounded-xl bg-[#161616] hover:bg-[#1B1B1B] focus:bg-[#1E1E1E] focus:ring-2 focus:ring-[#BFDD25]/70 text-xs text-white outline-none cursor-pointer transition-all shadow-inner"
                   >
                     {((ADDRESS_DATA[country]?.[province] as string[]) || []).map((ct) => (
                       <option key={ct} value={ct} className="bg-[#181818] text-white">
@@ -585,18 +618,18 @@ export default function CheckoutPage() {
                   value={street}
                   onChange={(e) => setStreet(e.target.value)}
                   placeholder="Jl. Senopati Raya No. 45, RT 02/RW 04, Kebayoran Baru"
-                  className="w-full p-4 rounded-xl bg-[#161616] hover:bg-[#1A1A1A] focus:bg-[#1C1C1C] ring-1 ring-white/10 hover:ring-white/20 focus:ring-1 focus:ring-[#BFDD25] text-xs text-white placeholder:text-[#666666] leading-relaxed outline-none transition-all shadow-inner border-0"
+                  className="w-full p-4 rounded-xl bg-[#161616] hover:bg-[#1B1B1B] focus:bg-[#1E1E1E] focus:ring-2 focus:ring-[#BFDD25]/70 text-xs text-white placeholder:text-[#666666] leading-relaxed outline-none transition-all shadow-inner"
                   required
                 />
               </div>
             </div>
 
             {/* Courier Selection Card (Dynamically Connected to Admin Courier Data) */}
-            <div className="rounded-2xl bg-[#0A0A0A] p-5 sm:p-7 space-y-3.5 sm:space-y-4 border-0">
-              <div className="flex items-center justify-between">
+            <div className="rounded-2xl bg-[#0A0A0A] p-5 sm:p-7 space-y-3.5 sm:space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-white uppercase tracking-wider font-mono flex items-center gap-2">
                   <Truck className="w-4 h-4 text-white" />
-                  <span>Opsi Kurir Pengiriman ({availableCouriers.length} Layanan Aktif)</span>
+                  <span>Opsi Kurir ({availableCouriers.length} Aktif)</span>
                 </h3>
                 <span className="text-[10px] font-mono text-[#71717A] uppercase">
                   Langkah 2 dari 3
@@ -611,10 +644,10 @@ export default function CheckoutPage() {
                       key={c.id}
                       type="button"
                       onClick={() => setSelectedCourierId(c.id)}
-                      className={`p-4 rounded-xl text-left transition-all cursor-pointer border-0 relative ${
+                      className={`p-4 rounded-xl text-left transition-all cursor-pointer relative ${
                         isSelected
-                          ? "bg-[#181818] ring-1 ring-white/30 shadow-md"
-                          : "bg-[#121212] hover:bg-[#161616]"
+                          ? "bg-[#181818] ring-2 ring-[#BFDD25]"
+                          : "bg-[#121212] hover:bg-[#171717]"
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -622,7 +655,7 @@ export default function CheckoutPage() {
                           <div className="flex items-center gap-2">
                             <span className="text-xs font-semibold text-white truncate">{c.name}</span>
                             {isSelected && (
-                              <span className="w-1.5 h-1.5 rounded-full bg-white shadow-[0_0_6px_rgba(255,255,255,0.8)] shrink-0" />
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#BFDD25] shrink-0" />
                             )}
                           </div>
                           <span className={`text-[10px] font-mono block mt-0.5 font-medium ${
@@ -647,22 +680,22 @@ export default function CheckoutPage() {
             {/* High-Value Audio Insurance Protection Card */}
             <div
               onClick={() => setIsInsuranceSelected(!isInsuranceSelected)}
-              className={`p-5 rounded-2xl cursor-pointer transition-all border-0 flex items-start gap-3.5 ${
+              className={`p-5 rounded-2xl cursor-pointer transition-all flex items-start gap-3.5 ${
                 isInsuranceSelected
-                  ? "bg-[#141414] ring-1 ring-white/20 shadow-lg"
-                  : "bg-[#0c0c0c] hover:bg-[#121212] opacity-75"
+                  ? "bg-[#141414] ring-2 ring-[#BFDD25]"
+                  : "bg-[#0c0c0c] hover:bg-[#121212] opacity-80"
               }`}
             >
               <input
                 type="checkbox"
                 checked={isInsuranceSelected}
                 onChange={() => {}}
-                className="mt-1 w-4 h-4 rounded accent-white cursor-pointer"
+                className="mt-1 w-4 h-4 rounded accent-[#BFDD25] cursor-pointer"
               />
               <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <ShieldCheck className="w-4 h-4 text-white" />
+                    <ShieldCheck className="w-4 h-4 text-white shrink-0" />
                     <span className="text-xs font-semibold text-white uppercase font-mono tracking-wide">
                       Proteksi Asuransi Audio Bernilai Tinggi
                     </span>
@@ -706,19 +739,19 @@ export default function CheckoutPage() {
                       key={pm.id}
                       type="button"
                       onClick={() => setSelectedPaymentMethod(pm.id)}
-                      className={`w-full p-3.5 sm:p-4 rounded-xl text-left transition-all cursor-pointer flex items-center justify-between gap-3 sm:gap-4 border ${
+                      className={`w-full p-3.5 sm:p-4 rounded-xl text-left transition-all cursor-pointer flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 sm:gap-4 ${
                         isSelected
-                          ? "bg-[#181818] border-white/50 shadow-md ring-1 ring-white/20"
-                          : "bg-[#111111] border-transparent hover:bg-[#151515]"
+                          ? "bg-[#181818] ring-2 ring-[#BFDD25]"
+                          : "bg-[#121212] hover:bg-[#171717]"
                       }`}
                     >
-                      <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
+                      <div className="flex items-center gap-3 sm:gap-3.5 min-w-0 flex-1">
                         {/* Radio Dot */}
                         <div
-                          className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                          className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 transition-colors ${
                             isSelected
-                              ? "border-white bg-white"
-                              : "border-zinc-600 bg-transparent"
+                              ? "bg-[#BFDD25]"
+                              : "bg-[#262626]"
                           }`}
                         >
                           {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-black" />}
@@ -727,7 +760,7 @@ export default function CheckoutPage() {
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
                             <span className="text-xs font-semibold text-white truncate">{pm.title}</span>
-                            <span className="text-[9px] px-1.5 py-0.5 rounded bg-white/10 text-white font-mono uppercase shrink-0">
+                            <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-white/10 text-white font-mono uppercase shrink-0">
                               {pm.badge}
                             </span>
                           </div>
@@ -736,11 +769,11 @@ export default function CheckoutPage() {
                       </div>
 
                       {/* Method Logos */}
-                      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 pl-7 sm:pl-0">
                         {pm.logos.map((logo, lIdx) => (
                           <div
                             key={lIdx}
-                            className="h-5 sm:h-6 w-10 sm:w-11 bg-white rounded px-1.5 py-0.5 flex items-center justify-center shrink-0 shadow-sm border border-white/20"
+                            className="h-5 sm:h-6 w-10 sm:w-11 bg-white rounded-md px-1.5 py-0.5 flex items-center justify-center shrink-0 shadow-sm"
                           >
                             <img
                               src={logo}
@@ -773,18 +806,18 @@ export default function CheckoutPage() {
                             key={pm.id}
                             type="button"
                             onClick={() => setSelectedPaymentMethod(pm.id)}
-                            className={`w-full p-3.5 sm:p-4 rounded-xl text-left transition-all cursor-pointer flex items-center justify-between gap-3 sm:gap-4 border ${
+                            className={`w-full p-3.5 sm:p-4 rounded-xl text-left transition-all cursor-pointer flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 sm:gap-4 ${
                               isSelected
-                                ? "bg-[#181818] border-white/50 shadow-md ring-1 ring-white/20"
-                                : "bg-[#111111] border-transparent hover:bg-[#151515]"
+                                ? "bg-[#181818] ring-2 ring-[#BFDD25]"
+                                : "bg-[#121212] hover:bg-[#171717]"
                             }`}
                           >
-                            <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
+                            <div className="flex items-center gap-3 sm:gap-3.5 min-w-0 flex-1">
                               <div
-                                className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                                className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 transition-colors ${
                                   isSelected
-                                    ? "border-white bg-white"
-                                    : "border-zinc-600 bg-transparent"
+                                    ? "bg-[#BFDD25]"
+                                    : "bg-[#262626]"
                                 }`}
                               >
                                 {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-black" />}
@@ -793,7 +826,7 @@ export default function CheckoutPage() {
                               <div className="min-w-0">
                                 <div className="flex items-center gap-2">
                                   <span className="text-xs font-semibold text-white truncate">{pm.title}</span>
-                                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-white/10 text-white font-mono uppercase shrink-0">
+                                  <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-white/10 text-white font-mono uppercase shrink-0">
                                     {pm.badge}
                                   </span>
                                 </div>
@@ -801,11 +834,11 @@ export default function CheckoutPage() {
                               </div>
                             </div>
 
-                            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 pl-7 sm:pl-0">
                               {pm.logos.map((logo, lIdx) => (
                                 <div
                                   key={lIdx}
-                                  className="h-5 sm:h-6 w-10 sm:w-11 bg-white rounded px-1.5 py-0.5 flex items-center justify-center shrink-0 shadow-sm border border-white/20"
+                                  className="h-5 sm:h-6 w-10 sm:w-11 bg-white rounded-md px-1.5 py-0.5 flex items-center justify-center shrink-0 shadow-sm"
                                 >
                                   <img
                                     src={logo}
@@ -825,9 +858,9 @@ export default function CheckoutPage() {
 
                 {/* Quick Info if Selected Method is in Collapsed List */}
                 {!isPaymentExpanded && !PAYMENT_METHODS.slice(0, 3).some((m) => m.id === selectedPaymentMethod) && (
-                  <div className="p-3 rounded-xl bg-[#161616] border border-white/20 flex items-center justify-between text-xs">
+                  <div className="p-3 rounded-xl bg-[#181818] ring-2 ring-[#BFDD25]/60 flex items-center justify-between text-xs">
                     <div className="flex items-center gap-2 min-w-0">
-                      <span className="w-2 h-2 rounded-full bg-white shrink-0" />
+                      <span className="w-2 h-2 rounded-full bg-[#BFDD25] shrink-0" />
                       <span className="text-white font-medium truncate">
                         Terpilih: {PAYMENT_METHODS.find((m) => m.id === selectedPaymentMethod)?.title}
                       </span>
@@ -846,7 +879,7 @@ export default function CheckoutPage() {
                 <button
                   type="button"
                   onClick={() => setIsPaymentExpanded((prev) => !prev)}
-                  className="w-full py-2.5 px-4 rounded-xl bg-[#141414] hover:bg-[#1A1A1A] border border-white/10 text-xs font-mono text-[#D4D4D8] hover:text-white flex items-center justify-center gap-2 transition-all cursor-pointer mt-1"
+                  className="w-full py-2.5 px-4 rounded-xl bg-[#141414] hover:bg-[#1C1C1C] text-xs font-mono text-[#D4D4D8] hover:text-white flex items-center justify-center gap-2 transition-all cursor-pointer mt-1"
                 >
                   <span>
                     {isPaymentExpanded
@@ -1051,17 +1084,17 @@ export default function CheckoutPage() {
                 </p>
               </div>
 
-              {/* Instant One-Click Payment Button (High contrast Black & White with minimal green dot) */}
+              {/* Primary One-Click Checkout Action Button */}
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="w-full py-4 rounded-full bg-white hover:bg-[#E4E4E7] text-black text-xs font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xl disabled:opacity-50 border-0 group"
+                className="w-full py-4 rounded-full bg-[#BFDD25] hover:bg-[#cbf026] text-black font-mono text-xs font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 group"
               >
                 {isSubmitting ? (
                   <span>Memproses Pesanan...</span>
                 ) : (
                   <>
-                    <span>Buat Pesanan</span>
+                    <span>{t("checkout.placeOrder")}</span>
                     <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
                   </>
                 )}
@@ -1074,14 +1107,14 @@ export default function CheckoutPage() {
           </div>
         </form>
 
-        {/* Mobile Floating Sticky Checkout Bar (Tokopedia/Shopee style) */}
-        <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#0A0A0A]/95 backdrop-blur-md border-t border-white/10 px-4 py-3 shadow-[0_-8px_30px_rgba(0,0,0,0.8)]">
-          <div className="max-w-md mx-auto flex items-center justify-between gap-4">
+        {/* Mobile Floating Locked Checkout Dock (Navbar-matched Zero-Stroke Glass) */}
+        <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#0A0A0A]/95 backdrop-blur-xl px-4 sm:px-6 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-12px_32px_rgba(0,0,0,0.75)]">
+          <div className="max-w-xl mx-auto flex items-center justify-between gap-4">
             <div className="min-w-0">
-              <span className="block text-[10px] font-mono text-[#A1A1AA] uppercase tracking-wider">
+              <span className="block text-[10px] font-mono text-[#888888] uppercase tracking-wider truncate">
                 Total Tagihan
               </span>
-              <span className="text-base font-mono font-bold text-white tracking-tight">
+              <span className="text-base sm:text-lg font-mono font-bold text-[#BFDD25] tracking-tight block truncate">
                 {formatPrice(grandTotal)}
               </span>
             </div>
@@ -1090,13 +1123,13 @@ export default function CheckoutPage() {
               type="submit"
               form="checkout-form"
               disabled={isSubmitting}
-              className="px-6 py-3 rounded-full bg-white hover:bg-[#E4E4E7] text-black text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer shadow-lg disabled:opacity-50 border-0 shrink-0 group"
+              className="px-6 py-3 rounded-full bg-[#BFDD25] hover:bg-[#cbf026] text-black font-mono text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50 shrink-0 group"
             >
               {isSubmitting ? (
                 <span>Memproses...</span>
               ) : (
                 <>
-                  <span>Bayar Sekarang</span>
+                  <span>{t("checkout.placeOrder")}</span>
                   <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
                 </>
               )}

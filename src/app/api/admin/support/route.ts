@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { chatRepo, supabase } from "@/lib/supabase-db";
+import { requireRole } from "@/lib/auth/guard";
 
 export async function GET() {
+  const auth = await requireRole(["ADMIN"]);
+  if (auth.error) return auth.error;
+
   try {
     // 1. Fetch real chat conversations from chat repository
     const conversations = await chatRepo.getConversations();
@@ -43,6 +47,9 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const auth = await requireRole(["ADMIN"]);
+  if (auth.error) return auth.error;
+
   try {
     const body = await req.json();
     const { conversationId, buyerEmail, buyerName, text, status } = body;

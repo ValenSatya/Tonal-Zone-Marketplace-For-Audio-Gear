@@ -1,70 +1,6 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import { orderRepo, storeRepo, userRepo, DbOrder } from "@/lib/supabase-db";
-import { verifySession } from "@/lib/auth/security";
-
-/**
- * Helper to resolve the authenticated seller's store
- */
-async function resolveCurrentStore(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const explicitStoreId = searchParams.get("storeId");
-  const explicitEmail = searchParams.get("email") || searchParams.get("sellerEmail");
-
-  if (explicitStoreId) {
-    let store = await storeRepo.findById(explicitStoreId);
-    if (!store) store = await storeRepo.findByUserId(explicitStoreId);
-    if (!store) store = await storeRepo.findByName(explicitStoreId);
-    if (store) return store;
-  }
-
-  if (explicitEmail) {
-    const user = await userRepo.findByEmail(explicitEmail);
-    if (user?.store) return user.store;
-    if (user?.id) {
-      const store = await storeRepo.findByUserId(user.id);
-      if (store) return store;
-    }
-  }
-
-  // Check session cookie
-  let hasActiveSession = false;
-  try {
-    const cookieStore = await cookies();
-    const sessionCookie = cookieStore.get("tonalzone_session");
-    if (sessionCookie?.value) {
-      const session = verifySession<{ id?: string; email?: string; storeId?: string }>(sessionCookie.value);
-      if (session) {
-        hasActiveSession = true;
-        if (session.storeId) {
-          const store = await storeRepo.findById(session.storeId);
-          if (store) return store;
-        }
-        if (session.email) {
-          const user = await userRepo.findByEmail(session.email);
-          if (user?.store) return user.store;
-          if (user?.id) {
-            const store = await storeRepo.findByUserId(user.id);
-            if (store) return store;
-          }
-        }
-      }
-    }
-  } catch (e) {
-    console.error("Error reading session in seller/orders:", e);
-  }
-
-  // If user is logged in, do not leak Moondrop orders to other merchants
-  if (hasActiveSession) {
-    return null;
-  }
-
-  // Fallback ONLY for unauthenticated public requests
-  const moondropStore = await storeRepo.findById("store-moondrop-official");
-  if (moondropStore) return moondropStore;
-
-  return null;
-}
+import { orderRepo, DbOrder } from "@/lib/supabase-db";
+import { requireSellerStore } from "@/lib/auth/guard";
 
 /**
  * Maps a DbOrder to the SellerOrder model expected by the seller dashboard
@@ -135,15 +71,11 @@ function mapToSellerOrder(o: DbOrder) {
  * Returns orders for the authenticated seller's store
  */
 export async function GET(request: Request) {
+  const sellerAuth = await requireSellerStore(request);
+  if (sellerAuth.error) return sellerAuth.error;
+  const { store } = sellerAuth;
+
   try {
-    const store = await resolveCurrentStore(request);
-    if (!store) {
-      return NextResponse.json({
-        success: true,
-        count: 0,
-        orders: [],
-      });
-    }
 
     const { searchParams } = new URL(request.url);
     const statusFilter = searchParams.get("status")?.toUpperCase();
@@ -178,14 +110,11 @@ export async function GET(request: Request) {
  * Dispatches an order with waybill tracking
  */
 export async function POST(request: Request) {
+  const sellerAuth = await requireSellerStore(request);
+  if (sellerAuth.error) return sellerAuth.error;
+  const { user, store } = sellerAuth;
+
   try {
-    const store = await resolveCurrentStore(request);
-    if (!store) {
-      return NextResponse.json(
-        { success: false, error: "Unauthorized: Store not found." },
-        { status: 401 }
-      );
-    }
 
     const body = await request.json();
     const { orderId, waybillNumber, courierCode } = body;
@@ -206,7 +135,7 @@ export async function POST(request: Request) {
       );
     }
 
-    if (order.storeId !== store.id) {
+    if (user.role !== "ADMIN" && order.storeId !== store.id) {
       return NextResponse.json(
         { success: false, error: "Forbidden: You do not own this order." },
         { status: 403 }

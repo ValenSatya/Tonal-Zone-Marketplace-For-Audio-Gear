@@ -1,58 +1,29 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import { productRepo, storeRepo, brandRepo, categoryRepo, userRepo, supabase } from "@/lib/supabase-db";
+import { productRepo, storeRepo, brandRepo, categoryRepo } from "@/lib/supabase-db";
 import { extractSpecsFromDescription, FALLBACK_CATALOG } from "@/lib/products-db";
 import { BASS_AUDIO_PRODUCT_IDS, CSI_ZONE_PRODUCT_IDS } from "@/lib/store-utils";
-import { verifySession } from "@/lib/auth/security";
+import { requireSellerStore } from "@/lib/auth/guard";
 
 /**
  * GET /api/seller/products
  * Fetch products owned by the authenticated seller's store.
  */
 export async function GET(request: Request) {
+  const sellerAuth = await requireSellerStore(request);
+  if (sellerAuth.error) return sellerAuth.error;
+
   try {
     const { searchParams } = new URL(request.url);
-    let storeId = searchParams.get("storeId");
-    const sellerEmail = searchParams.get("sellerEmail");
+    let storeId = sellerAuth.store.id;
     const query = searchParams.get("query")?.toLowerCase();
     const categoryFilter = searchParams.get("category");
     const statusFilter = searchParams.get("status");
 
-    let hasActiveSession = false;
-    // Attempt to extract seller store from cookie if storeId is not explicitly provided
-    if (!storeId) {
-      try {
-        const cookieStore = await cookies();
-        const sessionCookie = cookieStore.get("tonalzone_session");
-        if (sessionCookie?.value) {
-          const session = verifySession<{ id?: string; email?: string; storeId?: string }>(sessionCookie.value);
-          if (session) {
-            hasActiveSession = true;
-            if (session.storeId) {
-              storeId = session.storeId;
-            } else if (session.email) {
-              const user = await userRepo.findByEmail(session.email);
-              if (user?.store?.id) {
-                storeId = user.store.id;
-              }
-            }
-          }
-        }
-      } catch (e) {}
-    }
-
-    // If sellerEmail parameter is supplied, resolve store
-    if (!storeId && sellerEmail) {
-      const user = await userRepo.findByEmail(sellerEmail);
-      if (user?.store?.id) {
-        storeId = user.store.id;
-      }
-    }
-
-    // Scoped products by storeId (100% multi-tenant isolation)
+    // Scoped products by authenticated seller storeId
     let rawProducts: any[] = [];
-    const isBassQuery = (storeId || "").toLowerCase().includes("bass") || (sellerEmail || "").toLowerCase().includes("bass");
-    const isCsiQuery = (storeId || "").toLowerCase().includes("csi") || (sellerEmail || "").toLowerCase().includes("csi");
+    const storeLower = storeId.toLowerCase();
+    const isBassQuery = storeLower.includes("bass");
+    const isCsiQuery = storeLower.includes("csi");
 
     if (storeId) {
       rawProducts = await productRepo.findByStoreId(storeId);
@@ -61,7 +32,6 @@ export async function GET(request: Request) {
     // Fallback to static catalog if Supabase table has no rows for this store yet
     if (rawProducts.length === 0) {
       if (isBassQuery) {
-        storeId = storeId || "store-bass-audio";
         rawProducts = FALLBACK_CATALOG.filter(
           (p: any) => p.storeName?.toLowerCase().includes("bass audio") || BASS_AUDIO_PRODUCT_IDS.has(p.id)
         ).map((p: any) => ({
@@ -72,7 +42,6 @@ export async function GET(request: Request) {
           status: "APPROVED",
         }));
       } else if (isCsiQuery) {
-        storeId = storeId || "store-csi-zone";
         rawProducts = FALLBACK_CATALOG.filter(
           (p: any) => p.storeName?.toLowerCase().includes("csi zone") || CSI_ZONE_PRODUCT_IDS.has(p.id)
         ).map((p: any) => ({
@@ -82,13 +51,6 @@ export async function GET(request: Request) {
           category: { id: `cat-${(p.category || "iem").toLowerCase()}`, name: p.category },
           status: "APPROVED",
         }));
-      } else if (!storeId && !hasActiveSession) {
-        // Fall back to official Moondrop store ONLY if no store specified and no user session
-        const moondropStore = await storeRepo.findById("store-moondrop-official");
-        if (moondropStore) {
-          storeId = moondropStore.id;
-          rawProducts = await productRepo.findByStoreId(storeId);
-        }
       }
     }
 
@@ -267,51 +229,14 @@ export async function POST(request: Request) {
       );
     }
 
-    // 2. Resolve Store ID
-    let targetStoreId = explicitStoreId;
-
-    if (!targetStoreId && sellerEmail) {
-      const user = await userRepo.findByEmail(sellerEmail);
-      if (user?.store?.id) {
-        targetStoreId = user.store.id;
-      }
-    }
-
-    let hasActivePostSession = false;
-    if (!targetStoreId) {
-      try {
-        const cookieStore = await cookies();
-        const sessionCookie = cookieStore.get("tonalzone_session");
-        if (sessionCookie?.value) {
-          const session = verifySession<{ id?: string; email?: string; storeId?: string }>(sessionCookie.value);
-          if (session) {
-            hasActivePostSession = true;
-            if (session.storeId) {
-              targetStoreId = session.storeId;
-            } else if (session.email) {
-              const user = await userRepo.findByEmail(session.email);
-              if (user?.store?.id) {
-                targetStoreId = user.store.id;
-              }
-            }
-          }
-        }
-      } catch (e) {}
-    }
-
-    // Fallback to official Moondrop store ONLY if none is resolved and user is not an authenticated seller without store
-    if (!targetStoreId && !hasActivePostSession) {
-      const moondropStore = await storeRepo.findById("store-moondrop-official");
-      if (moondropStore) {
-        targetStoreId = moondropStore.id;
-      } else {
-        const { data: stores } = await supabase.from("Store").select("id").limit(1);
-        targetStoreId = stores && stores.length > 0 ? String(stores[0].id) : "store-default";
-      }
-    }
-
-    // Load store profile to evaluate account type
-    const storeProfile = await storeRepo.findById(targetStoreId);
+    // 2. Authenticate seller and enforce owned storeId
+    const sellerAuth = await requireSellerStore(request, {
+      storeId: explicitStoreId,
+      email: sellerEmail,
+    });
+    if (sellerAuth.error) return sellerAuth.error;
+    const targetStoreId = sellerAuth.store.id;
+    const storeProfile = sellerAuth.store;
     const isOfficialBrand = storeProfile?.storeType === "OFFICIAL_BRAND" || targetStoreId === "store-moondrop-official";
 
     // 1. Resolve or Create Brand & Category (Enforce official brand name for brand accounts)

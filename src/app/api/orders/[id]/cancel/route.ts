@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { orderRepo } from "@/lib/supabase-db";
+import { requireOrderAccess } from "@/lib/auth/guard";
 
 export async function POST(
   request: Request,
@@ -7,9 +8,24 @@ export async function POST(
 ) {
   try {
     const { id } = await params;
+    const access = await requireOrderAccess(id, "either");
+    if (access.error) return access.error;
+
     const body = await request.json().catch(() => ({}));
     const reason = body.reason?.trim() || "Dibatalkan oleh pembeli";
-    const cancelledBy = (body.cancelledBy === "SELLER" ? "SELLER" : "BUYER") as "BUYER" | "SELLER";
+    const isSellerActor =
+      Boolean(access.user.storeId) &&
+      access.order.storeId === access.user.storeId &&
+      access.order.buyerEmail?.toLowerCase() !== access.user.email.toLowerCase();
+    const cancelledBy = (
+      access.user.role === "ADMIN"
+        ? body.cancelledBy === "SELLER"
+          ? "SELLER"
+          : "BUYER"
+        : isSellerActor
+        ? "SELLER"
+        : "BUYER"
+    ) as "BUYER" | "SELLER";
 
     const result = await orderRepo.cancelOrder(id, reason, cancelledBy);
 

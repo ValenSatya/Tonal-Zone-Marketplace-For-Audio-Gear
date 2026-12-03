@@ -1,11 +1,23 @@
 import { NextResponse } from "next/server";
 import { notificationRepo, DbNotification } from "@/lib/supabase-db";
+import { requireAuth } from "@/lib/auth/guard";
 
 export async function GET(request: Request) {
+  const auth = await requireAuth();
+  if (auth.error) return auth.error;
+
   try {
     const { searchParams } = new URL(request.url);
-    const email = searchParams.get("email") || undefined;
-    const storeId = searchParams.get("storeId") || undefined;
+    const requestedEmail = searchParams.get("email") || undefined;
+    const requestedStoreId = searchParams.get("storeId") || undefined;
+
+    const email = auth.user.role === "ADMIN" ? requestedEmail : auth.user.email;
+    const storeId =
+      auth.user.role === "ADMIN"
+        ? requestedStoreId
+        : requestedStoreId && requestedStoreId === auth.user.storeId
+        ? requestedStoreId
+        : auth.user.storeId || undefined;
 
     const notifications = await notificationRepo.getByRecipient(email, storeId);
     const unreadCount = notifications.filter((n) => n.unread).length;
@@ -24,6 +36,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const auth = await requireAuth();
+  if (auth.error) return auth.error;
+
   try {
     const body = await request.json();
     const {
@@ -69,9 +84,14 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
+  const auth = await requireAuth();
+  if (auth.error) return auth.error;
+
   try {
     const body = await request.json();
-    const { action, id, email, storeId } = body;
+    const { action, id, email: reqEmail, storeId: reqStoreId } = body;
+    const email = auth.user.role === "ADMIN" ? reqEmail : auth.user.email;
+    const storeId = auth.user.role === "ADMIN" ? reqStoreId : (auth.user.storeId || undefined);
 
     if (action === "markAsRead" && id) {
       const success = await notificationRepo.markAsRead(id);
@@ -95,6 +115,9 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  const auth = await requireAuth();
+  if (auth.error) return auth.error;
+
   try {
     const { searchParams } = new URL(request.url);
     const idParam = searchParams.get("id");
@@ -110,8 +133,8 @@ export async function DELETE(request: Request) {
 
     const id = idParam || body.id;
     const action = actionParam || body.action || (id ? "delete" : "clearAll");
-    const email = emailParam || body.email;
-    const storeId = storeIdParam || body.storeId;
+    const email = auth.user.role === "ADMIN" ? (emailParam || body.email) : auth.user.email;
+    const storeId = auth.user.role === "ADMIN" ? (storeIdParam || body.storeId) : (auth.user.storeId || undefined);
 
     if (action === "delete" && id) {
       const success = await notificationRepo.delete(id);

@@ -1,24 +1,57 @@
 import { NextResponse } from "next/server";
 import { returnRepo, orderRepo } from "@/lib/supabase-db";
+import { requireAuth, canAccessOrder } from "@/lib/auth/guard";
 
 export async function GET(request: Request) {
+  const auth = await requireAuth();
+  if (auth.error) return auth.error;
+
   try {
     const { searchParams } = new URL(request.url);
-    const email = searchParams.get("email");
-    const orderId = searchParams.get("orderId");
+    const email = searchParams.get("email")?.trim().toLowerCase();
+    const orderId = searchParams.get("orderId")?.trim();
 
     if (orderId) {
+      const order = await orderRepo.findById(orderId);
+      if (order && !canAccessOrder(auth.user, order, "either")) {
+        return NextResponse.json(
+          { success: false, error: "Akses ditolak. Anda tidak berhak melihat retur pesanan ini." },
+          { status: 403 }
+        );
+      }
       const returnReq = await returnRepo.findByOrderId(orderId);
+      if (
+        returnReq &&
+        auth.user.role !== "ADMIN" &&
+        returnReq.buyerEmail?.toLowerCase() !== auth.user.email.toLowerCase() &&
+        returnReq.storeId !== auth.user.storeId
+      ) {
+        return NextResponse.json(
+          { success: false, error: "Akses ditolak." },
+          { status: 403 }
+        );
+      }
       return NextResponse.json({ success: true, returnRequest: returnReq });
     }
 
-    if (email) {
-      const returns = await returnRepo.findByBuyerEmail(email);
-      return NextResponse.json({ success: true, returns });
+    if (auth.user.role === "ADMIN") {
+      if (email) {
+        const returns = await returnRepo.findByBuyerEmail(email);
+        return NextResponse.json({ success: true, returns });
+      }
+      const all = await returnRepo.getAll();
+      return NextResponse.json({ success: true, returns: all });
     }
 
-    const all = await returnRepo.getAll();
-    return NextResponse.json({ success: true, returns: all });
+    if (email && email !== auth.user.email.toLowerCase()) {
+      return NextResponse.json(
+        { success: false, error: "Akses ditolak. Anda hanya dapat melihat retur akun Anda sendiri." },
+        { status: 403 }
+      );
+    }
+
+    const returns = await returnRepo.findByBuyerEmail(auth.user.email);
+    return NextResponse.json({ success: true, returns });
   } catch (error: any) {
     console.error("Error fetching returns:", error);
     return NextResponse.json(
@@ -29,6 +62,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const auth = await requireAuth();
+  if (auth.error) return auth.error;
+
   try {
     const body = await request.json();
     const {
@@ -77,12 +113,22 @@ export async function POST(request: Request) {
       );
     }
 
+    if (!canAccessOrder(auth.user, order, "buyer")) {
+      return NextResponse.json(
+        { success: false, error: "Akses ditolak. Anda bukan pemilik pesanan ini." },
+        { status: 403 }
+      );
+    }
+
     const firstItem = order.items?.[0];
     const newReturn = await returnRepo.create({
       orderId: order.id,
-      buyerId: order.buyerId || "usr-buyer",
-      buyerName: buyerName || order.buyerName || "Pembeli",
-      buyerEmail: buyerEmail || order.buyerEmail || "buyer@tonalzone.com",
+      buyerId: order.buyerId || auth.user.id,
+      buyerName: buyerName || order.buyerName || auth.user.name || "Pembeli",
+      buyerEmail:
+        auth.user.role === "ADMIN"
+          ? buyerEmail || order.buyerEmail || auth.user.email
+          : auth.user.email,
       buyerPhone: buyerPhone || order.buyerPhone || "",
       storeId: order.storeId,
       storeName: order.storeName,

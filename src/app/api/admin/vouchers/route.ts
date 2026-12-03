@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { voucherRepo } from "@/lib/supabase-db";
+import { requireRole } from "@/lib/auth/guard";
 
 export async function GET() {
   try {
@@ -19,6 +20,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const auth = await requireRole(["ADMIN"]);
+  if (auth.error) return auth.error;
+
   try {
     const body = await request.json();
     const {

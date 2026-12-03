@@ -211,11 +211,6 @@ export default function SellerProductsPage() {
   useEffect(() => {
     async function loadCatalog() {
       try {
-        const dbList = await fetchProductsFromDb();
-        if (dbList) {
-          setMasterDbList(dbList);
-        }
-
         let userStored: any = null;
         try {
           const raw = localStorage.getItem("tonalzone_user");
@@ -246,33 +241,47 @@ export default function SellerProductsPage() {
         if (targetStoreId) queryParams.set("storeId", targetStoreId);
         if (userStored?.email) queryParams.set("sellerEmail", userStored.email);
 
+        // Fetch master catalog and seller products in parallel
+        const [masterResult, sellerResult] = await Promise.allSettled([
+          fetchProductsFromDb(),
+          fetch(`/api/seller/products?${queryParams.toString()}`),
+        ]);
+
+        const dbList = masterResult.status === "fulfilled" ? masterResult.value : [];
+        if (dbList) {
+          setMasterDbList(dbList);
+        }
+
         let liveProducts: SellerProductItem[] = [];
-        try {
-          const res = await fetch(`/api/seller/products?${queryParams.toString()}`);
-          const data = await res.json();
-          if (data.success && Array.isArray(data.products) && data.products.length > 0) {
-            if (isBassAudio) {
-              liveProducts = data.products.filter(
-                (p: any) =>
-                  p.storeId === "store-bass-audio" ||
-                  p.storeId === "04595ba3-8657-4aa6-95da-941f6e1717f8" ||
-                  p.storeName?.toLowerCase().includes("bass audio") ||
-                  p.store?.storeName?.toLowerCase().includes("bass audio") ||
-                  BASS_AUDIO_PRODUCT_IDS.has(p.id)
-              );
-            } else if (isCsiZone) {
-              liveProducts = data.products.filter(
-                (p: any) =>
-                  p.storeId === "store-csi-zone" ||
-                  p.storeName?.toLowerCase().includes("csi zone") ||
-                  CSI_ZONE_PRODUCT_IDS.has(p.id)
-              );
-            } else {
-              liveProducts = data.products;
+        if (sellerResult.status === "fulfilled") {
+          try {
+            const data = await sellerResult.value.json();
+            if (data.success && Array.isArray(data.products) && data.products.length > 0) {
+              if (isBassAudio) {
+                liveProducts = data.products.filter(
+                  (p: any) =>
+                    p.storeId === "store-bass-audio" ||
+                    p.storeId === "04595ba3-8657-4aa6-95da-941f6e1717f8" ||
+                    p.storeName?.toLowerCase().includes("bass audio") ||
+                    p.store?.storeName?.toLowerCase().includes("bass audio") ||
+                    BASS_AUDIO_PRODUCT_IDS.has(p.id)
+                );
+              } else if (isCsiZone) {
+                liveProducts = data.products.filter(
+                  (p: any) =>
+                    p.storeId === "store-csi-zone" ||
+                    p.storeName?.toLowerCase().includes("csi zone") ||
+                    CSI_ZONE_PRODUCT_IDS.has(p.id)
+                );
+              } else {
+                liveProducts = data.products;
+              }
             }
+          } catch (err) {
+            console.warn("Failed to parse /api/seller/products, checking fallback:", err);
           }
-        } catch (err) {
-          console.warn("Failed to fetch /api/seller/products, checking fallback:", err);
+        } else {
+          console.warn("Failed to fetch /api/seller/products, checking fallback:", sellerResult.reason);
         }
 
         // Merge with local storage custom products (Strictly scoped by storeId and sellerEmail)

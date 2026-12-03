@@ -169,7 +169,10 @@ export const DEFAULT_LANDING_CONFIG: LandingConfig = {
 };
 
 let cachedLandingConfig: LandingConfig | null = null;
+let landingConfigTimestamp = 0;
+let pendingLandingConfigPromise: Promise<LandingConfig> | null = null;
 const LANDING_CONFIG_KEY = "tonalzone_landing_config_cache";
+const LANDING_CONFIG_TTL_MS = 60_000;
 
 export function getInstantLandingConfig(): LandingConfig {
   if (cachedLandingConfig) return cachedLandingConfig;
@@ -177,40 +180,67 @@ export function getInstantLandingConfig(): LandingConfig {
 }
 
 export async function fetchLandingConfigFromDb(forceFresh: boolean = false): Promise<LandingConfig> {
-  if (!forceFresh && cachedLandingConfig) {
+  const now = Date.now();
+  if (!forceFresh && cachedLandingConfig && now - landingConfigTimestamp < LANDING_CONFIG_TTL_MS) {
     return cachedLandingConfig;
   }
-  try {
-    const { data, error } = await supabase
-      .from("LandingConfig")
-      .select("*")
-      .eq("id", "current")
-      .maybeSingle();
 
-    if (error || !data) {
-      return cachedLandingConfig || DEFAULT_LANDING_CONFIG;
-    }
-
-    const config: LandingConfig = {
-      hero: data.hero || DEFAULT_LANDING_CONFIG.hero,
-      collaboration: data.collaboration || DEFAULT_LANDING_CONFIG.collaboration,
-      new_arrivals: data.new_arrivals || DEFAULT_LANDING_CONFIG.new_arrivals,
-      best_sellers: data.best_sellers || DEFAULT_LANDING_CONFIG.best_sellers,
-      start_journey: data.start_journey || DEFAULT_LANDING_CONFIG.start_journey,
-      updated_at: data.updated_at,
-    };
-
-    cachedLandingConfig = config;
-    if (typeof window !== "undefined") {
-      try {
-        sessionStorage.setItem(LANDING_CONFIG_KEY, JSON.stringify(config));
-      } catch {}
-    }
-
-    return config;
-  } catch (err) {
-    return cachedLandingConfig || DEFAULT_LANDING_CONFIG;
+  if (!forceFresh && !cachedLandingConfig && typeof window !== "undefined") {
+    try {
+      const stored = sessionStorage.getItem(LANDING_CONFIG_KEY) || localStorage.getItem(LANDING_CONFIG_KEY);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (parsed && parsed.hero) {
+          cachedLandingConfig = parsed;
+          landingConfigTimestamp = now;
+          return parsed;
+        }
+      }
+    } catch {}
   }
+
+  if (!forceFresh && pendingLandingConfigPromise) {
+    return pendingLandingConfigPromise;
+  }
+
+  pendingLandingConfigPromise = (async () => {
+    try {
+      const { data, error } = await supabase
+        .from("LandingConfig")
+        .select("*")
+        .eq("id", "current")
+        .maybeSingle();
+
+      if (error || !data) {
+        return cachedLandingConfig || DEFAULT_LANDING_CONFIG;
+      }
+
+      const config: LandingConfig = {
+        hero: data.hero || DEFAULT_LANDING_CONFIG.hero,
+        collaboration: data.collaboration || DEFAULT_LANDING_CONFIG.collaboration,
+        new_arrivals: data.new_arrivals || DEFAULT_LANDING_CONFIG.new_arrivals,
+        best_sellers: data.best_sellers || DEFAULT_LANDING_CONFIG.best_sellers,
+        start_journey: data.start_journey || DEFAULT_LANDING_CONFIG.start_journey,
+        updated_at: data.updated_at,
+      };
+
+      cachedLandingConfig = config;
+      landingConfigTimestamp = Date.now();
+      if (typeof window !== "undefined") {
+        try {
+          sessionStorage.setItem(LANDING_CONFIG_KEY, JSON.stringify(config));
+        } catch {}
+      }
+
+      return config;
+    } catch (err) {
+      return cachedLandingConfig || DEFAULT_LANDING_CONFIG;
+    } finally {
+      pendingLandingConfigPromise = null;
+    }
+  })();
+
+  return pendingLandingConfigPromise;
 }
 
 export function sanitizeImageUrl(url: string | null | undefined, fallback: string): string {
@@ -267,6 +297,7 @@ export async function saveLandingConfigToDb(config: Partial<LandingConfig>): Pro
 
     // 1. Immediately persist to instant in-memory and browser cache
     cachedLandingConfig = payload as LandingConfig;
+    landingConfigTimestamp = Date.now();
     if (typeof window !== "undefined") {
       try {
         sessionStorage.setItem(LANDING_CONFIG_KEY, JSON.stringify(payload));

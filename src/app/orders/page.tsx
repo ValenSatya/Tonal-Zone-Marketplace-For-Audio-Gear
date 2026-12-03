@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
@@ -12,6 +13,7 @@ import { MapPin, Truck, MessageSquare, FileText, ChevronRight, CheckCircle2, Pac
 import { triggerAppNotification } from "@/context/NotificationContext";
 import { broadcastRealtime, subscribeRealtime } from "@/lib/realtime-bus";
 import { getStoreSlug } from "@/lib/store-utils";
+import { openMidtransSnap } from "@/components/MidtransSnapScript";
 
 interface OrderTimelineStep {
   title: string;
@@ -22,6 +24,9 @@ interface OrderTimelineStep {
 
 interface OrderItem {
   id: string;
+  parentOrderId?: string;
+  midtransSnapToken?: string;
+  midtransRedirectUrl?: string;
   orderNumber: string;
   date: string;
   productName: string;
@@ -73,6 +78,7 @@ interface ReviewItem {
 type OrderTab = "UNPAID" | "TO_SHIP" | "IN_TRANSIT" | "DELIVERED" | "COMPLETED" | "RETURNS" | "CANCELLED" | "reviews";
 
 export default function OrdersPage() {
+  const router = useRouter();
   const { t } = useLanguage();
   const { formatPrice } = useLocation();
   const [activeTab, setActiveTab] = useState<OrderTab>("UNPAID");
@@ -96,6 +102,30 @@ export default function OrdersPage() {
   const [cancelReasonSelected, setCancelReasonSelected] = useState(CANCEL_REASONS[0]);
   const [cancelNotesInput, setCancelNotesInput] = useState("");
   const [isSubmittingCancel, setIsSubmittingCancel] = useState(false);
+
+  const handlePayOrderNow = async (targetOrder: OrderItem) => {
+    const paymentTargetId = targetOrder.parentOrderId || targetOrder.id;
+    const outcome = await openMidtransSnap({
+      snapToken: targetOrder.midtransSnapToken,
+      redirectUrl: targetOrder.midtransRedirectUrl,
+      callbacks: {
+        onSuccess: async () => {
+          await fetch("/api/checkout/verify-payment", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ orderId: paymentTargetId }),
+          }).catch(() => {});
+          router.push(`/checkout/success?orderId=${encodeURIComponent(paymentTargetId)}`);
+        },
+        onPending: () => router.push(`/checkout/payment?orderId=${encodeURIComponent(paymentTargetId)}&status=pending`),
+        onError: () => router.push(`/checkout/failed?orderId=${encodeURIComponent(paymentTargetId)}&status=error`),
+        onClose: () => router.push(`/checkout/payment?orderId=${encodeURIComponent(paymentTargetId)}`),
+      },
+    });
+    if (outcome === "demo_fallback" || outcome === "unavailable") {
+      router.push(`/checkout/payment?orderId=${encodeURIComponent(paymentTargetId)}`);
+    }
+  };
 
   const handleCancelOrder = async () => {
     if (!cancelModalOrder) return;
@@ -181,6 +211,9 @@ export default function OrdersPage() {
       if (data && data.success && Array.isArray(data.orders)) {
         const mapped: OrderItem[] = data.orders.map((o: any) => ({
           id: o.id,
+          parentOrderId: o.parentOrderId,
+          midtransSnapToken: o.midtransSnapToken,
+          midtransRedirectUrl: o.midtransRedirectUrl,
           orderNumber: o.id,
           date: new Date(o.createdAt).toLocaleDateString("id-ID", {
             day: "numeric",
@@ -191,7 +224,7 @@ export default function OrdersPage() {
           brand: o.items?.[0]?.brand || "TonalZone",
           price: o.totalAmount,
           quantity: o.items?.[0]?.quantity || 1,
-          image: o.items?.[0]?.image || "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800",
+          image: o.items?.[0]?.image || "/images/fallback-product.svg",
           storeName: o.storeName || "Moondrop Official",
           status: o.escrowStatus,
           waybillNumber: o.waybillNumber,
@@ -683,7 +716,7 @@ export default function OrdersPage() {
                         <div className="flex items-start gap-4 sm:gap-5 min-w-0 flex-1">
                           <div className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-[#141414] overflow-hidden shrink-0">
                             <Image
-                              src={order.image || "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800"}
+                              src={order.image || "/images/fallback-product.svg"}
                               alt={order.productName}
                               fill
                               className="object-cover"
@@ -922,7 +955,7 @@ export default function OrdersPage() {
                     <div className="pt-2 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
                       <div className="flex items-center gap-4">
                         <div className="relative w-16 h-16 rounded-xl bg-[#141414] overflow-hidden shrink-0">
-                          <Image src={order.image || "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800"} alt={order.productName} fill className="object-cover" />
+                          <Image src={order.image || "/images/fallback-product.svg"} alt={order.productName} fill className="object-cover" />
                         </div>
                         <div>
                           <span className="text-[10px] font-mono uppercase tracking-wider text-[#71717A] block mb-1">
@@ -952,13 +985,14 @@ export default function OrdersPage() {
                         )}
 
                         {order.status === "PAYMENT_PENDING" && !order.cancelReason && (
-                          <Link
-                            href={`/checkout/payment?orderId=${encodeURIComponent(order.id)}`}
+                          <button
+                            type="button"
+                            onClick={() => handlePayOrderNow(order)}
                             className="px-5 py-2.5 bg-white hover:bg-[#E4E4E7] text-black font-mono text-xs font-bold uppercase tracking-wider transition-all cursor-pointer rounded-full inline-flex items-center gap-1.5 shadow-md border-0"
                           >
                             <span>Bayar Sekarang</span>
                             <ChevronRight className="w-3.5 h-3.5 stroke-[2.5]" />
-                          </Link>
+                          </button>
                         )}
 
                         {!order.cancelReason && (order.status === "PAYMENT_PENDING" || order.status === "HELD_IN_ESCROW") && !order.waybillNumber && (
@@ -1205,13 +1239,14 @@ export default function OrdersPage() {
                       Pesanan belum dibayar. Selesaikan pembayaran agar pesanan segera diproses penjual.
                     </p>
                   </div>
-                  <Link
-                    href={`/checkout/payment?orderId=${encodeURIComponent(selectedOrderDetails.id)}`}
-                    className="px-5 py-2.5 rounded-full bg-white hover:bg-[#E4E4E7] text-black font-mono text-xs font-bold uppercase tracking-wider transition-all inline-flex items-center justify-center gap-1.5 shrink-0 shadow-md"
+                  <button
+                    type="button"
+                    onClick={() => handlePayOrderNow(selectedOrderDetails)}
+                    className="px-5 py-2.5 rounded-full bg-white hover:bg-[#E4E4E7] text-black font-mono text-xs font-bold uppercase tracking-wider transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 shrink-0 shadow-md"
                   >
                     <span>Selesaikan Pembayaran</span>
                     <ChevronRight className="w-3.5 h-3.5 stroke-[2.5]" />
-                  </Link>
+                  </button>
                 </div>
               )}
 
@@ -1278,13 +1313,14 @@ export default function OrdersPage() {
               {/* Actions */}
               <div className="flex flex-wrap items-center justify-end gap-3 pt-2 print:hidden">
                 {selectedOrderDetails.status === "PAYMENT_PENDING" && !selectedOrderDetails.cancelReason && (
-                  <Link
-                    href={`/checkout/payment?orderId=${encodeURIComponent(selectedOrderDetails.id)}`}
+                  <button
+                    type="button"
+                    onClick={() => handlePayOrderNow(selectedOrderDetails)}
                     className="px-6 py-2.5 bg-white hover:bg-[#E4E4E7] text-black font-mono text-xs font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1.5 rounded-full shadow-md"
                   >
                     <span>Selesaikan Pembayaran</span>
                     <ChevronRight className="w-3.5 h-3.5 stroke-[2.5]" />
-                  </Link>
+                  </button>
                 )}
                 <button
                   type="button"

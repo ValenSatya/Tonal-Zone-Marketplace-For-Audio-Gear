@@ -9,8 +9,9 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { useLocation } from "@/context/LocationContext";
 import { fetchProductsFromDb, CatalogProduct } from "@/lib/products-db";
-import { Printer, CheckCircle2 } from "lucide-react";
+import { Printer, CheckCircle2, Clock, RefreshCw } from "lucide-react";
 import { KeyboardArrowRight } from "@/components/ui/keyboard-arrow";
+import { broadcastRealtime } from "@/lib/realtime-bus";
 
 function CheckoutSuccessContent() {
   const searchParams = useSearchParams();
@@ -20,27 +21,74 @@ function CheckoutSuccessContent() {
   const [order, setOrder] = useState<any>(null);
   const [recommendedGear, setRecommendedGear] = useState<CatalogProduct[]>([]);
   const [isInvoiceOpen, setIsInvoiceOpen] = useState(false);
+  const [verifyState, setVerifyState] = useState<"verifying" | "verified" | "pending" | "failed">(
+    orderId === "ORD-90214" ? "verified" : "verifying"
+  );
+  const [txStatusText, setTxStatusText] = useState<string>("");
+
+  const verifyAndLoadOrder = async () => {
+    if (!orderId) return;
+    if (orderId === "ORD-90214") {
+      setVerifyState("verified");
+      return;
+    }
+
+    setVerifyState("verifying");
+    try {
+      const verifyRes = await fetch("/api/checkout/verify-payment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId }),
+      });
+
+      if (verifyRes.ok) {
+        const verifyData = await verifyRes.json();
+        if (verifyData?.order) {
+          setOrder(verifyData.order);
+        }
+        setTxStatusText(String(verifyData?.status || ""));
+
+        if (verifyData?.verified) {
+          setVerifyState("verified");
+          if (typeof window !== "undefined") {
+            localStorage.removeItem("tonalzone_pending_order");
+          }
+          broadcastRealtime("ORDERS", { orderId, status: "PAID" });
+          broadcastRealtime("WALLET");
+          broadcastRealtime("NOTIFICATIONS");
+          return;
+        }
+
+        if (["expire", "cancel", "deny"].includes(String(verifyData?.status || "").toLowerCase())) {
+          setVerifyState("failed");
+          return;
+        }
+        setVerifyState("pending");
+        return;
+      }
+
+      const res = await fetch(`/api/orders/${orderId}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.success && data?.order) {
+          setOrder(data.order);
+          const isPaid =
+            data.order.paymentStatus === "PAID" ||
+            ["HELD_IN_ESCROW", "IN_TRANSIT", "DELIVERED", "FUNDS_RELEASED_TO_SELLER"].includes(data.order.escrowStatus);
+          setVerifyState(isPaid ? "verified" : "pending");
+          return;
+        }
+      }
+      setVerifyState("pending");
+    } catch (err) {
+      console.warn("Could not verify order:", err);
+      setVerifyState("pending");
+    }
+  };
 
   useEffect(() => {
     async function loadData() {
-      if (orderId) {
-        try {
-          if (orderId !== "ORD-90214") {
-            // Auto sync in localhost/sandbox so payment state is confirmed
-            await fetch(`/api/orders/${orderId}/pay`, { method: "POST" }).catch(() => {});
-          }
-          const res = await fetch(`/api/orders/${orderId}`);
-          if (res.ok) {
-            const text = await res.text();
-            const data = JSON.parse(text);
-            if (data && data.success && data.order) {
-              setOrder(data.order);
-            }
-          }
-        } catch (err) {
-          console.warn("Could not parse order:", err);
-        }
-      }
+      await verifyAndLoadOrder();
 
       try {
         const live = await fetchProductsFromDb();
@@ -81,23 +129,43 @@ function CheckoutSuccessContent() {
           animate={{ opacity: 1, y: 0 }}
           className="max-w-xl mx-auto py-10 sm:py-12 px-6 sm:px-10 bg-[#0A0A0A] border border-[#1E1E1E] rounded-3xl text-center mb-16 space-y-6 shadow-[0_25px_60px_rgba(0,0,0,0.85)]"
         >
-          {/* Subtle Glow Checkmark Icon */}
-          <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto shadow-[0_0_30px_rgba(16,185,129,0.15)]">
-            <CheckCircle2 className="w-8 h-8 stroke-[2.2]" />
-          </div>
+          {/* Status Icon */}
+          {verifyState === "verified" ? (
+            <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto shadow-[0_0_30px_rgba(16,185,129,0.15)]">
+              <CheckCircle2 className="w-8 h-8 stroke-[2.2]" />
+            </div>
+          ) : (
+            <div className="w-16 h-16 rounded-2xl bg-[#BFDD25]/10 border border-[#BFDD25]/30 text-[#BFDD25] flex items-center justify-center mx-auto">
+              <Clock className="w-8 h-8 stroke-[2.2]" />
+            </div>
+          )}
 
           <div>
-            <span className="text-[11px] font-mono text-emerald-400 uppercase tracking-widest font-bold block mb-1.5">
-              Pembayaran Berhasil
+            <span
+              className={`text-[11px] font-mono uppercase tracking-widest font-bold block mb-1.5 ${
+                verifyState === "verified" ? "text-emerald-400" : "text-[#BFDD25]"
+              }`}
+            >
+              {verifyState === "verifying"
+                ? "Memverifikasi Status Midtrans..."
+                : verifyState === "verified"
+                ? "Pembayaran Berhasil"
+                : verifyState === "failed"
+                ? `Pembayaran ${txStatusText || "Dibatalkan / Kedaluwarsa"}`
+                : "Menunggu Konfirmasi Pembayaran"}
             </span>
             <span className="text-[10px] font-mono text-[#71717A] uppercase tracking-wider block mb-2">
-              Pesanan #{orderId} Dikonfirmasi
+              Pesanan #{orderId}
             </span>
             <h2 className="font-heading text-2xl sm:text-3xl font-bold uppercase tracking-tight text-white mt-1">
-              Terima Kasih atas Pesanan Anda
+              {verifyState === "verified"
+                ? "Terima Kasih atas Pesanan Anda"
+                : "Pembayaran Belum Terkonfirmasi"}
             </h2>
             <p className="font-sans text-[13px] text-[#A1A1AA] mt-2.5 leading-relaxed max-w-md mx-auto">
-              Pembayaran Anda telah berhasil kami terima. Penjual ({order?.storeName || "MOONDROP Official Flagship Store"}) akan segera memproses dan mengirimkan pesanan Anda.
+              {verifyState === "verified"
+                ? `Pembayaran Anda telah berhasil diverifikasi. Penjual (${order?.storeName || "MOONDROP Official Flagship Store"}) akan segera memproses dan mengirimkan pesanan Anda.`
+                : "Midtrans belum melaporkan status lunas (settlement) untuk pesanan ini. Silakan lanjutkan pembayaran via popup Midtrans atau cek status ulang beberapa saat lagi."}
             </p>
           </div>
 
@@ -127,22 +195,45 @@ function CheckoutSuccessContent() {
 
           {/* Primary & Secondary Action Pills */}
           <div className="flex flex-col sm:flex-row gap-3 pt-2">
-            <button
-              type="button"
-              onClick={() => setIsInvoiceOpen(true)}
-              className="flex-1 py-3.5 px-5 rounded-full bg-[#141414] hover:bg-[#1E1E1E] border border-[#2A2A2A] text-zinc-300 hover:text-white font-mono text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer text-center flex items-center justify-center gap-2 shadow-sm"
-            >
-              <Printer className="w-4 h-4 text-zinc-400" />
-              <span>Lihat Faktur Resmi</span>
-            </button>
+            {verifyState === "verified" ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setIsInvoiceOpen(true)}
+                  className="flex-1 py-3.5 px-5 rounded-full bg-[#141414] hover:bg-[#1E1E1E] border border-[#2A2A2A] text-zinc-300 hover:text-white font-mono text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer text-center flex items-center justify-center gap-2 shadow-sm"
+                >
+                  <Printer className="w-4 h-4 text-zinc-400" />
+                  <span>Lihat Faktur Resmi</span>
+                </button>
 
-            <Link
-              href="/orders"
-              className="flex-1 py-3.5 px-5 rounded-full bg-white hover:bg-zinc-200 text-black font-mono text-xs font-bold uppercase tracking-wider transition-all cursor-pointer text-center inline-flex items-center justify-center gap-1.5 shadow-lg group"
-            >
-              <span>Lacak Pengiriman</span>
-              <KeyboardArrowRight className="w-4 h-4 stroke-[2.5] group-hover:translate-x-0.5 transition-transform" />
-            </Link>
+                <Link
+                  href="/orders"
+                  className="flex-1 py-3.5 px-5 rounded-full bg-white hover:bg-zinc-200 text-black font-mono text-xs font-bold uppercase tracking-wider transition-all cursor-pointer text-center inline-flex items-center justify-center gap-1.5 shadow-lg group"
+                >
+                  <span>Lacak Pengiriman</span>
+                  <KeyboardArrowRight className="w-4 h-4 stroke-[2.5] group-hover:translate-x-0.5 transition-transform" />
+                </Link>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={verifyAndLoadOrder}
+                  className="flex-1 py-3.5 px-5 rounded-full bg-[#141414] hover:bg-[#1E1E1E] border border-[#2A2A2A] text-zinc-300 hover:text-white font-mono text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer text-center flex items-center justify-center gap-2 shadow-sm"
+                >
+                  <RefreshCw className={`w-4 h-4 text-zinc-400 ${verifyState === "verifying" ? "animate-spin" : ""}`} />
+                  <span>Cek Status Ulang</span>
+                </button>
+
+                <Link
+                  href={`/checkout/payment?orderId=${encodeURIComponent(orderId)}`}
+                  className="flex-1 py-3.5 px-5 rounded-full bg-white hover:bg-zinc-200 text-black font-mono text-xs font-bold uppercase tracking-wider transition-all cursor-pointer text-center inline-flex items-center justify-center gap-1.5 shadow-lg group"
+                >
+                  <span>Lanjutkan Pembayaran</span>
+                  <KeyboardArrowRight className="w-4 h-4 stroke-[2.5] group-hover:translate-x-0.5 transition-transform" />
+                </Link>
+              </>
+            )}
           </div>
         </motion.div>
 

@@ -634,14 +634,14 @@ export default function SellerLayout({ children }: { children: ReactNode }) {
               </div>
 
               {/* Mobile Drawer Footer */}
-              <div className="p-3 bg-[#060606] border-t border-[#141414] shrink-0">
-                <div className="flex items-center justify-between p-2 rounded-xl bg-[#0A0A0A] hover:bg-[#121212] transition-colors">
+              <div className="p-3 bg-[#060606] shrink-0">
+                <div className="flex items-center justify-between p-2 rounded-xl bg-[#0D0D0D] hover:bg-[#141414] transition-colors">
                   <Link
                     href="/seller/settings"
                     onClick={() => setIsMobileSidebarOpen(false)}
                     className="flex items-center gap-2.5 min-w-0 flex-1"
                   >
-                    <div className="w-8 h-8 rounded-xl bg-[#161616] overflow-hidden flex items-center justify-center font-mono font-bold text-xs text-white shrink-0 border border-[#222]">
+                    <div className="w-8 h-8 rounded-xl bg-[#181818] overflow-hidden flex items-center justify-center font-mono font-bold text-xs text-white shrink-0">
                       {sellerData.storeAvatar ? (
                         <img src={sellerData.storeAvatar} alt="Avatar" className="w-full h-full object-cover" />
                       ) : (

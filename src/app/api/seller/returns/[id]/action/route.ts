@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
 import { returnRepo } from "@/lib/supabase-db";
+import { requireSellerStore } from "@/lib/auth/guard";
 
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const sellerAuth = await requireSellerStore(request);
+  if (sellerAuth.error) return sellerAuth.error;
+
   try {
     const { id } = await params;
     const body = await request.json();
@@ -23,6 +27,13 @@ export async function POST(
     }
 
     let updated = null;
+
+    if (sellerAuth.user.role !== "ADMIN" && returnReq.storeId !== sellerAuth.store.id) {
+      return NextResponse.json(
+        { success: false, error: "Akses ditolak. Retur ini bukan milik toko Anda." },
+        { status: 403 }
+      );
+    }
 
     switch (action) {
       case "APPROVE": {

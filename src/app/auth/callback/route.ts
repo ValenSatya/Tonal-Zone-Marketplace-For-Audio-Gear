@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { userRepo } from "@/lib/supabase-db";
 import { cookies } from "next/headers";
-import { sanitizeAvatarForCookie } from "@/lib/auth/roles";
+import { sanitizeAvatarForCookie, isExplicitAdminEmail } from "@/lib/auth/roles";
 import { signSession } from "@/lib/auth/security";
 
 export async function GET(request: Request) {
@@ -34,7 +34,7 @@ export async function GET(request: Request) {
       const finalTuning = existingUser?.tuningPreference || meta.tuning_preference || "Reference / Neutral";
       const finalLocation = existingUser?.location || meta.location || "Indonesia";
       const finalLanguage = existingUser?.language || meta.language || "id";
-      const finalRole = existingUser?.role || (email.includes("admin") || email.includes("valenandra") ? "ADMIN" : email.endsWith("@tonalzone.id") || email === "seller@soundstage.id" ? "SELLER" : "BUYER");
+      const finalRole = existingUser?.role || (isExplicitAdminEmail(email) ? "ADMIN" : email.endsWith("@tonalzone.id") || email === "seller@soundstage.id" ? "SELLER" : "BUYER");
 
       // Upsert into Supabase database
       const dbUser = await userRepo.upsert({

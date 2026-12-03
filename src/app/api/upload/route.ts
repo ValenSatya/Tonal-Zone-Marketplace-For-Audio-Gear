@@ -3,6 +3,7 @@ import { supabase } from "@/lib/supabase";
 import fs from "fs/promises";
 import path from "path";
 import crypto from "crypto";
+import { requireAuth } from "@/lib/auth/guard";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 
@@ -27,6 +28,9 @@ const EXTENSION_MAP: Record<string, string> = {
 };
 
 export async function POST(request: Request) {
+  const auth = await requireAuth();
+  if (auth.error) return auth.error;
+
   try {
     const formData = await request.formData();
     const file = formData.get("file") as File | null;
@@ -127,6 +131,9 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  const auth = await requireAuth();
+  if (auth.error) return auth.error;
+
   try {
     const { searchParams } = new URL(request.url);
     const fileUrl = searchParams.get("url");

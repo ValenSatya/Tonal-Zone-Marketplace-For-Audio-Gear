@@ -142,6 +142,8 @@ function SellerChatContent() {
   const [settingsSuccessMessage, setSettingsSuccessMessage] = useState("");
 
   const [isUserScrolledUp, setIsUserScrolledUp] = useState(false);
+  const isUserScrolledUpRef = useRef(false);
+  const lastFetchedCountRef = useRef<Record<string, number>>({});
   const [hasNewUnseen, setHasNewUnseen] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -221,6 +223,10 @@ function SellerChatContent() {
       if (res.ok) {
         const data = await res.json();
         if (data.success && Array.isArray(data.messages)) {
+          const prevCount = lastFetchedCountRef.current[activeConvId] ?? -1;
+          const hasNewMessages = data.messages.length > prevCount && prevCount >= 0;
+          lastFetchedCountRef.current[activeConvId] = data.messages.length;
+
           setMessages((prev) => {
             if (
               prev.length === data.messages.length &&
@@ -232,7 +238,7 @@ function SellerChatContent() {
             }
 
             if (data.messages.length > prev.length) {
-              if (isUserScrolledUp) {
+              if (isUserScrolledUpRef.current) {
                 setHasNewUnseen(true);
               } else {
                 setTimeout(() => scrollToBottom("smooth"), 50);
@@ -241,12 +247,14 @@ function SellerChatContent() {
             return data.messages;
           });
 
-          // Mark as read by seller in background
-          fetch(`/api/messages/${activeConvId}`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ role: "seller" }),
-          }).catch(() => {});
+          // Mark as read by seller only on initial load or when new messages arrive
+          if (!silent || hasNewMessages) {
+            fetch(`/api/messages/${activeConvId}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ role: "seller" }),
+            }).catch(() => {});
+          }
         }
       }
     } catch (err) {
@@ -262,7 +270,7 @@ function SellerChatContent() {
       if (!document.hidden) loadActiveMessages(true);
     }, 4000);
     return () => clearInterval(interval);
-  }, [activeConvId, isUserScrolledUp]);
+  }, [activeConvId]);
 
   // Real-time Instant Cross-Tab Sync via BroadcastChannel
   useEffect(() => {
@@ -279,7 +287,7 @@ function SellerChatContent() {
             if (prev.some((x) => x.id === data.message.id || (x.text === data.message.text && x.senderRole === data.message.senderRole))) {
               return prev;
             }
-            if (isUserScrolledUp) {
+            if (isUserScrolledUpRef.current) {
               setHasNewUnseen(true);
             } else {
               setTimeout(() => scrollToBottom("smooth"), 50);
@@ -309,10 +317,11 @@ function SellerChatContent() {
       channel.removeEventListener("message", onChannelMessage);
       channel.close();
     };
-  }, [activeConvId, isUserScrolledUp]);
+  }, [activeConvId]);
 
   const scrollToBottom = (behavior: ScrollBehavior = "smooth") => {
     messagesEndRef.current?.scrollIntoView({ behavior });
+    isUserScrolledUpRef.current = false;
     setIsUserScrolledUp(false);
     setHasNewUnseen(false);
   };
@@ -322,6 +331,7 @@ function SellerChatContent() {
     if (!el) return;
     const distanceToBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     const isUp = distanceToBottom > 120;
+    isUserScrolledUpRef.current = isUp;
     setIsUserScrolledUp(isUp);
     if (!isUp) {
       setHasNewUnseen(false);

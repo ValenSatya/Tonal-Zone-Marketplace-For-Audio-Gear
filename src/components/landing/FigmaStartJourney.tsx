@@ -114,12 +114,12 @@ export default function FigmaStartJourney() {
         </div>
 
         {/* Sub-header Bar: "For Beginner" + "See all" */}
-        <div className="flex items-center justify-between pb-6 border-b border-white/[0.06] mb-8">
+        <div className="flex items-center justify-between gap-3 pb-5 mb-6">
           <div className="flex items-center gap-3">
             <h3 className="font-sans font-bold text-xl sm:text-2xl text-white tracking-tight">
               {t("landing.forBeginner")}
             </h3>
-            <span className="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold bg-[#D4FF00]/10 text-[#D4FF00] border border-[#D4FF00]/20">
+            <span className="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold bg-[#BFDD25]/15 text-[#BFDD25]">
               {t("landing.under600k")}
             </span>
           </div>
@@ -216,23 +216,23 @@ interface BentoCardProps {
 }
 
 function BentoCard({ product, formatPrice, layout }: BentoCardProps) {
-  // Container heights matching Figma proportions
+  // Container heights matching Figma proportions (compact & balanced on mobile)
   const heightClasses = {
-    landscape: "h-[250px] sm:h-[260px]",
-    square: "h-[240px] sm:h-[250px]",
-    tall: "h-[360px] lg:h-full min-h-[360px] lg:min-h-[530px]",
+    landscape: "h-[240px] sm:h-[260px]",
+    square: "h-[230px] sm:h-[250px]",
+    tall: "h-[300px] sm:h-[360px] lg:h-full lg:min-h-[530px]",
   }[layout];
 
   return (
     <Link
       href={`/product/${product.id}`}
       prefetch={false}
-      className={`group relative flex flex-col justify-between p-5 sm:p-6 bg-[#161616] hover:bg-[#1a1a1a] border border-white/[0.05] hover:border-white/15 rounded-[24px] transition-all duration-300 w-full ${heightClasses} overflow-hidden shadow-lg`}
+      className={`group relative flex flex-col justify-between p-5 sm:p-6 bg-[#141414] hover:bg-[#1B1B1B] rounded-2xl transition-all duration-300 w-full ${heightClasses} overflow-hidden shadow-lg`}
     >
-      {/* Product Image Thumbnail - Seamless transparent floating display with soft depth */}
+      {/* Product Image Thumbnail */}
       <div
         className={`relative w-full flex items-center justify-center overflow-visible bg-transparent ${layout === "tall"
-            ? "h-48 sm:h-64 lg:h-72 my-auto"
+            ? "h-40 sm:h-56 lg:h-72 my-auto"
             : layout === "landscape"
               ? "h-28 sm:h-32 mb-4"
               : "h-24 sm:h-28 mb-3"
@@ -248,7 +248,7 @@ function BentoCard({ product, formatPrice, layout }: BentoCardProps) {
 
         {/* Subtle Brand Badge */}
         {product.brand && (
-          <span className="absolute top-0 left-0 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase bg-white/[0.07] border border-white/10 backdrop-blur-md text-zinc-300">
+          <span className="absolute top-0 left-0 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase bg-white/10 backdrop-blur-md text-zinc-300">
             {product.brand}
           </span>
         )}

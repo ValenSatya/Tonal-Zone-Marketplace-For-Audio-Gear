@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { orderRepo } from "@/lib/supabase-db";
+import { requireOrderAccess } from "@/lib/auth/guard";
 
 export async function GET(
   request: Request,
@@ -7,18 +7,12 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const order = await orderRepo.findById(id);
-
-    if (!order) {
-      return NextResponse.json(
-        { success: false, error: `Order #${id} not found.` },
-        { status: 404 }
-      );
-    }
+    const access = await requireOrderAccess(id, "either");
+    if (access.error) return access.error;
 
     return NextResponse.json({
       success: true,
-      order,
+      order: access.order,
     });
   } catch (error: unknown) {
     const errorMsg = error instanceof Error ? error.message : "Failed to fetch order details";
