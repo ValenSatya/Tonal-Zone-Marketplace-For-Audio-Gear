@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { broadcastRealtime, subscribeRealtime } from "@/lib/realtime-bus";
+import { generateNotificationId } from "@/lib/id-generator";
 
 export interface NotificationItem {
   id: string;
@@ -157,7 +158,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
         storeId?: string;
       }
     ): string => {
-      const id = `notif-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+      const id = generateNotificationId();
       const newNotif: NotificationItem = {
         id,
         createdAt: Date.now(),
@@ -353,7 +354,7 @@ export async function triggerAppNotification(
   }
 
   // Fallback
-  const id = `notif-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+  const id = generateNotificationId();
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     const list: NotificationItem[] = saved ? JSON.parse(saved) : [];

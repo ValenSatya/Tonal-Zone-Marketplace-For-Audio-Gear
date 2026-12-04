@@ -3,6 +3,7 @@ import { productRepo, storeRepo, brandRepo, categoryRepo } from "@/lib/supabase-
 import { extractSpecsFromDescription, FALLBACK_CATALOG } from "@/lib/products-db";
 import { BASS_AUDIO_PRODUCT_IDS, CSI_ZONE_PRODUCT_IDS } from "@/lib/store-utils";
 import { requireSellerStore } from "@/lib/auth/guard";
+import { generateProductId } from "@/lib/id-generator";
 
 /**
  * GET /api/seller/products
@@ -292,7 +293,7 @@ export async function POST(request: Request) {
       : cleanDesc || "Audiophile Acoustic Equipment";
 
     // 5. Create Product in Supabase (Official Brand products instantly APPROVED)
-    const prodId = id || `prod-${Date.now()}-${Math.random().toString(36).substring(7)}`;
+    const prodId = id || generateProductId();
     const created = await productRepo.create({
       id: prodId,
       name: name.trim(),

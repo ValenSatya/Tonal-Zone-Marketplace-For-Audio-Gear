@@ -14,6 +14,8 @@
  * - "AUTH": Cross-tab and cross-device logout synchronization
  */
 
+import { generateClientInstanceId } from "./id-generator";
+
 export type RealtimeTopic =
   | "CATALOG"
   | "CART"
@@ -44,7 +46,7 @@ let currentClientId = "";
 export function getClientId(): string {
   if (typeof window === "undefined") return "server";
   if (!currentClientId) {
-    currentClientId = "cli_" + Math.random().toString(36).substring(2, 9) + "_" + Date.now().toString(36);
+    currentClientId = generateClientInstanceId();
   }
   return currentClientId;
 }

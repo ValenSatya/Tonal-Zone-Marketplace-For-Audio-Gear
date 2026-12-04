@@ -70,16 +70,22 @@ export function generateStoreId(storeName?: string): string {
   return `store-${getCompactDateStr()}-${randomSuffix(6)}`;
 }
 
-// Brand: brd-[slug]
-export function generateBrandId(brandName: string): string {
-  const clean = slugify(brandName).replace(/-/g, "");
-  return `brd-${clean || randomSuffix(6)}`;
+// Brand: brd-[slug] or brd-[date]-[random]
+export function generateBrandId(brandName?: string): string {
+  if (brandName) {
+    const clean = slugify(brandName).replace(/-/g, "");
+    if (clean) return `brd-${clean}`;
+  }
+  return `brd-${getCompactDateStr()}-${randomSuffix(6)}`;
 }
 
-// Category: cat-[slug]
-export function generateCategoryId(catName: string): string {
-  const slug = slugify(catName);
-  return `cat-${slug || randomSuffix(6)}`;
+// Category: cat-[slug] or cat-[date]-[random]
+export function generateCategoryId(catName?: string): string {
+  if (catName) {
+    const slug = slugify(catName);
+    if (slug) return `cat-${slug}`;
+  }
+  return `cat-${getCompactDateStr()}-${randomSuffix(6)}`;
 }
 
 // Address: addr-[random]
@@ -115,3 +121,55 @@ export function generateConversationId(): string {
 export function generateMessageId(): string {
   return `msg-${getCompactDateStr()}-${randomSuffix(6)}`;
 }
+
+// Audit Log: log-[date]-[random]
+export function generateLogId(): string {
+  return `log-${getCompactDateStr()}-${randomSuffix(6)}`;
+}
+
+// Banner: BAN-[date]-[random]
+export function generateBannerId(): string {
+  return `BAN-${getCompactDateStr()}-${randomSuffix(4)}`;
+}
+
+// Courier Partner: courier-[slug] or courier-[date]-[random]
+export function generateCourierId(name?: string): string {
+  if (name) {
+    const slug = slugify(name);
+    if (slug) return `courier-${slug}`;
+  }
+  return `courier-${getCompactDateStr()}-${randomSuffix(4)}`;
+}
+
+// Tracking Checkpoint: chk-[date]-[random]
+export function generateCheckpointId(): string {
+  return `chk-${getCompactDateStr()}-${randomSuffix(6)}`;
+}
+
+// Order Item: item-[date]-[random]
+export function generateOrderItemId(): string {
+  return `item-${getCompactDateStr()}-${randomSuffix(6)}`;
+}
+
+// Seller Payout: PO-[YYYYMMDD]-[4-digit random]
+export function generatePayoutId(date: Date = new Date()): string {
+  const rand = Math.floor(1000 + Math.random() * 9000);
+  return `PO-${getCompactDateStr(date)}-${rand}`;
+}
+
+// Return Request: RET-[YYYYMMDD]-[4-digit random]
+export function generateReturnId(date: Date = new Date()): string {
+  const rand = Math.floor(1000 + Math.random() * 9000);
+  return `RET-${getCompactDateStr(date)}-${rand}`;
+}
+
+// Review Reply: rep-[date]-[random]
+export function generateReviewReplyId(): string {
+  return `rep-${getCompactDateStr()}-${randomSuffix(6)}`;
+}
+
+// Client Tab/Session Instance: cli-[date]-[random]
+export function generateClientInstanceId(): string {
+  return `cli-${getCompactDateStr()}-${randomSuffix(6)}`;
+}
+

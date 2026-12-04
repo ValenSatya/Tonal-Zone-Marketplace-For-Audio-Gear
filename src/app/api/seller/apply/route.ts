@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { userRepo, storeRepo, brandRepo } from "@/lib/supabase-db";
 import { requireAuth } from "@/lib/auth/guard";
+import { generateStoreId } from "@/lib/id-generator";
 
 export async function POST(request: Request) {
   const auth = await requireAuth();
@@ -60,7 +61,7 @@ export async function POST(request: Request) {
       });
     }
 
-    const storeId = store?.id || "store-" + Date.now();
+    const storeId = store?.id || generateStoreId();
 
     // 3. If there is a new brand request, add to Brand queue
     if (newBrandRequest && newBrandRequest.name) {

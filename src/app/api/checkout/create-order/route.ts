@@ -4,6 +4,7 @@ import { orderRepo, productRepo, voucherRepo } from "@/lib/supabase-db";
 import { serverBroadcastRealtime } from "@/lib/server-realtime";
 import { BASELINE_RATES } from "@/lib/currency/engine";
 import { requireAuth } from "@/lib/auth/guard";
+import { generateOrderItemId, generateUserId } from "@/lib/id-generator";
 
 export async function POST(request: Request) {
   const auth = await requireAuth();
@@ -88,7 +89,7 @@ export async function POST(request: Request) {
 
     // 1. Split order by Store & compute shipping + platform escrow fees
     const parentOrder = splitOrderForCheckout({
-      buyerId: buyerId || `usr-${Date.now()}`,
+      buyerId: buyerId || generateUserId(),
       buyerName: buyerName || auth.user.name || "Audiophile Collector",
       buyerEmail,
       buyerPhone: buyerPhone || "08123456789",
@@ -191,7 +192,7 @@ export async function POST(request: Request) {
         storeId: sub.storeId,
         storeName: sub.storeName,
         items: sub.items.map((it) => ({
-          id: `item-${Date.now()}-${Math.random().toString(36).substring(7)}`,
+          id: generateOrderItemId(),
           orderId: sub.id,
           productId: it.productId,
           productName: it.productName,

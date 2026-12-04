@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase-db";
 import { requireRole } from "@/lib/auth/guard";
+import { generateCategoryId } from "@/lib/id-generator";
 
 export async function GET() {
   try {
@@ -62,7 +63,7 @@ export async function POST(req: Request) {
     const now = new Date().toISOString();
 
     const payload = {
-      id: `cat-${Date.now()}-${Math.random().toString(36).substring(7)}`,
+      id: generateCategoryId(),
       name: formattedName,
       createdAt: now,
       updatedAt: now,

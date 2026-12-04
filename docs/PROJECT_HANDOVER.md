@@ -8,7 +8,7 @@
 ## 1. Aturan Wajib (Golden Rules & Design Language)
 1. **STRICTLY DO NOT USE PLAYWRIGHT MCP**: User yang akan mengetes langsung di browser (`http://localhost:3000`). Jangan pernah jalankan tool MCP Playwright/browser testing otomatis.
 2. **Desain & Estetika (Tonal Depth / Zero-Stroke + Rounded Rectangle)**:
-   - Rujukan lengkap ada di `Tonal_Zone_Design_Guide.md`.
+   - Rujukan lengkap ada di `docs/design-guide.md`.
    - **Palet Warna & Surface Hierarchy**: Kanvas utama `#030303`, lapisan gelap bertingkat `#0A0A0A` / `#121212` / `#141414` / `#181818` / `#1f1f1f`, teks `#FAF9F6` / `#D1D1D6` / `#888888`, serta container foto produk `#F4F4F6`.
    - **Zero-Border / Tanpa Outline & No Glow**: Elemen card, input, dropdown, dan tombol gelap (`#141414`, `#1f1f1f`, dll.) **TIDAK boleh memakai border, stroke, atau glow**. Pemisahan elemen dilakukan murni dengan kontras *surface color*.
    - **Rounded Rectangle & Pill**: Modal, card, dan container menggunakan lekukan terukur **`8px–18px`** (`rounded-lg`, `rounded-xl`, `rounded-2xl`, `rounded-[20px]`), sedangkan tombol CTA, tab, badge, dan pagination menggunakan kapsul (`rounded-full`). **DILARANG** memakai kotak sudut tajam (`rounded-none`).
@@ -19,7 +19,8 @@
 
 ## 2. Arsitektur Data & Persistence
 Next.js App Router berbasis **Supabase Live Database + SQLite/Prisma Fallback + Real-Time Event Bus**:
-- **Primary Catalog Source (`src/lib/products-db.ts`)**: `fetchProductsFromDb()` mengambil katalog langsung dari tabel `Product` Supabase tanpa menyuntikkan item `FALLBACK_CATALOG` tambahan saat database tersedia; dilengkapi TTL cache (`tonalzone_cached_catalog_v5`), validasi URL gambar (`DEAD_IMAGE_PATTERNS`), dan pengelompokan model multi-penjual (`groupProductsByModel`).
+- **Modular Database Layer (`src/lib/db/`)**: Terpecah per domain (`users.ts`, `stores.ts`, `products.ts`, `orders.ts`, `returns.ts`, `payouts.ts`, `reviews.ts`, `chat.ts`, `notifications.ts`, `vouchers.ts`) dengan *compatibility barrel* `src/lib/supabase-db.ts` dan `src/lib/db.ts`.
+- **Modular Catalog Source (`src/lib/catalog/`)**: `fetchProductsFromDb()` (di-export ulang melalui `src/lib/products-db.ts`) mengambil katalog langsung dari tabel `Product` Supabase tanpa menyuntikkan item `FALLBACK_CATALOG` tambahan saat database tersedia; dilengkapi TTL cache (`tonalzone_cached_catalog_v5`), validasi URL gambar (`DEAD_IMAGE_PATTERNS`), dan pengelompokan model multi-penjual (`groupProductsByModel`).
 - `tonalzone_user`: State sesi pengguna (Buyer, Seller, Admin).
 - `tonalzone_custom_products`: Produk yang diunggah Seller (`PENDING`, `APPROVED`, `REJECTED`).
 - `tonalzone_admin_products`: Override harga, stok, dan status approval oleh Admin.
@@ -40,7 +41,7 @@ Next.js App Router berbasis **Supabase Live Database + SQLite/Prisma Fallback + 
    - Hero Banner terhubung dinamis ke CMS banner admin dengan fallback Chu III.
    - Upload produk seller berstatus `PENDING` dan masuk ke moderasi admin; hanya produk `APPROVED` yang tampil di storefront.
    - Sinkronisasi katalog murni berbasis record Supabase + pembersihan produk dummy Unsplash & URL gambar mati.
-   - Generator ID terstandarisasi di `src/lib/id-generator.ts` (`prod-`, `ORD-`, `usr-`, `store-`, `brd-`, `cat-`, dll.).
+   - Generator ID terstandarisasi di `src/lib/id-generator.ts` (`prod-`, `ORD-`, `item-`, `usr-`, `store-`, `brd-`, `cat-`, `RET-`, `PO-`, `rev-`, `rep-`, `chk-`, `notif-`, `conv-`, `msg-`, `vouch-`, `log-`, `BAN-`, `courier-`, `cli-`).
 4. **Pengaturan Rekber & Platform Fee Dinamis (`/admin/config/system` <-> `/checkout`)**:
    - `escrowFeePercent` (default `1.5%`) dan `inspectionWindowHours` (default `48 jam`) tersinkronisasi realtime lewat `AdminDataContext` dan event `systemSettingsUpdated`.
 

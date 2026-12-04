@@ -4,6 +4,16 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { supabase } from "@/lib/supabase";
 import { fetchProductsFromDb, getInstantCatalog } from "@/lib/products-db";
 import { isExplicitAdminEmail } from "@/lib/auth/roles";
+import {
+  generateBannerId,
+  generateBrandId,
+  generateCategoryId,
+  generateCourierId,
+  generateLogId,
+  generateOrderId,
+  generateProductId,
+  generateUserId,
+} from "@/lib/id-generator";
 
 export interface AdminUser {
   id: string;
@@ -723,7 +733,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
 
   const logAction = (action: string, target: string) => {
     const newLog: AuditLog = {
-      id: `log-${Date.now()}`,
+      id: generateLogId(),
       adminName: "Super Admin",
       action,
       target,
@@ -747,7 +757,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
 
   // User Actions
   const addUser = useCallback(async (user: Omit<AdminUser, "id" | "joined">) => {
-    const tempId = `USR-${Date.now().toString().slice(-4)}`;
+    const tempId = generateUserId(user.name || user.email);
     const newUser: AdminUser = {
       ...user,
       id: tempId,
@@ -1231,7 +1241,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
   const addBrand = useCallback((brand: Omit<AdminBrand, "id" | "createdAt" | "productCount">) => {
     const newBrand: AdminBrand = {
       ...brand,
-      id: `BRD-${Date.now().toString().slice(-3)}`,
+      id: generateBrandId(),
       productCount: 0,
       createdAt: new Date().toISOString().split("T")[0],
     };
@@ -1258,7 +1268,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
   const addProduct = useCallback((product: Omit<AdminProduct, "id" | "createdAt">) => {
     const newProduct: AdminProduct = {
       ...product,
-      id: `prod-${Date.now().toString().slice(-4)}`,
+      id: generateProductId(),
       createdAt: new Date().toISOString().split("T")[0],
     };
     setProducts((prev) => [newProduct, ...prev]);
@@ -1362,7 +1372,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
 
   // Category Actions
   const addCategory = useCallback(async (category: Omit<AdminCategory, "id" | "itemCount">) => {
-    const tempId = `cat-${Date.now().toString().slice(-4)}`;
+    const tempId = generateCategoryId();
     const newCat: AdminCategory = {
       ...category,
       id: tempId,
@@ -1448,9 +1458,9 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
 
   // Import Actions
   const importUsers = useCallback((importedUsers: Omit<AdminUser, "id" | "joined">[]) => {
-    const newItems: AdminUser[] = importedUsers.map((u, idx) => ({
+    const newItems: AdminUser[] = importedUsers.map((u) => ({
       ...u,
-      id: `USR-${(Date.now() + idx).toString().slice(-4)}`,
+      id: generateUserId(u.name || u.email),
       joined: new Date().toISOString().split("T")[0],
     }));
     setUsers((prev) => [...newItems, ...prev]);
@@ -1458,9 +1468,9 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const importBrands = useCallback((importedBrands: Omit<AdminBrand, "id" | "createdAt" | "productCount">[]) => {
-    const newItems: AdminBrand[] = importedBrands.map((b, idx) => ({
+    const newItems: AdminBrand[] = importedBrands.map((b) => ({
       ...b,
-      id: `BRD-${(Date.now() + idx).toString().slice(-3)}`,
+      id: generateBrandId(),
       productCount: 0,
       createdAt: new Date().toISOString().split("T")[0],
     }));
@@ -1469,9 +1479,9 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const importProducts = useCallback((importedProducts: Omit<AdminProduct, "id" | "createdAt">[]) => {
-    const newItems: AdminProduct[] = importedProducts.map((p, idx) => ({
+    const newItems: AdminProduct[] = importedProducts.map((p) => ({
       ...p,
-      id: `PRD-${(Date.now() + idx).toString().slice(-4)}`,
+      id: generateProductId(),
       createdAt: new Date().toISOString().split("T")[0],
     }));
     setProducts((prev) => [...newItems, ...prev]);
@@ -1479,9 +1489,9 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const importOrders = useCallback((importedOrders: Omit<AdminOrder, "id" | "createdAt">[]) => {
-    const newItems: AdminOrder[] = importedOrders.map((o, idx) => ({
+    const newItems: AdminOrder[] = importedOrders.map((o) => ({
       ...o,
-      id: `ORD-${(Date.now() + idx).toString().slice(-4)}`,
+      id: generateOrderId(),
       createdAt: new Date().toISOString().split("T")[0],
     }));
     setOrders((prev) => [...newItems, ...prev]);
@@ -1492,7 +1502,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
   const addBanner = useCallback((banner: Omit<AdminBanner, "id" | "createdAt">) => {
     const newBanner: AdminBanner = {
       ...banner,
-      id: `BAN-${Date.now().toString().slice(-4)}`,
+      id: generateBannerId(),
       createdAt: new Date().toISOString().split("T")[0],
     };
     setBanners((prev) => {
@@ -1645,7 +1655,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
   const addCourier = useCallback((courier: Omit<AdminCourier, "id">) => {
     const newCourier: AdminCourier = {
       ...courier,
-      id: `courier-${Date.now().toString().slice(-4)}`,
+      id: generateCourierId(),
     };
     setCouriers((prev) => {
       const updated = [...prev, newCourier];

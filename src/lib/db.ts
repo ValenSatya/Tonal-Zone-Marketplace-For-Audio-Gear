@@ -1,5 +1,2 @@
-/**
- * Pure Supabase Database Client
- * Lightweight, zero-binary-engine, sub-millisecond response.
- */
-export * from "./supabase-db";
+/** Compatibility barrel - database modules now live under ./db/ */
+export * from "./db/index";
